@@ -14,8 +14,6 @@
   --lime: #c3f77c;
   --g: clamp(12px, 2.35vw, 48px);
   --button: #262c40;
-  --used: #161b28;
-  --crossed: #818da8;
   --bar: #141827;
   --player: #22283a;
   --won: #293c2c;
@@ -56,8 +54,6 @@
   --line: #cdd7e4;
   --lime: #087451;
   --button: #e1e8f2;
-  --used: #eef1f6;
-  --crossed: #5e6a82;
   --bar: #e8eef6;
   --player: #ffffff;
   --won: #ceeede;
@@ -209,12 +205,6 @@ header {
   color: var(--muted);
   font-size: 0.9em;
 }
-header .sub {
-  border-left: 1px solid var(--line);
-  margin-left: 6px;
-  padding-left: 16px;
-  font-size: clamp(14px, 1.12vw, 22px);
-}
 .toolbar {
   gap: 5px;
   font-size: clamp(13px, 1.02vw, 18px);
@@ -240,9 +230,9 @@ header .sub {
 #matrix {
   display: grid;
   flex: 1;
-  gap: 0 clamp(8px, 1.2vw, 28px);
+  gap: 0 clamp(10px, 1.3vw, 25px);
   grid-template-columns: minmax(196px, 1.07fr) repeat(var(--n), minmax(0, 1fr));
-  grid-template-rows: clamp(44px, 6.5vh, 75px) repeat(var(--r), minmax(66px, 1fr));
+  grid-template-rows: clamp(39px, 6vh, 68px) repeat(var(--r), minmax(62px, 1fr));
   padding-bottom: 8px;
 }
 .heading {
@@ -291,10 +281,11 @@ header .sub {
 }
 .tiles {
   display: grid;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr)) minmax(26px,.98fr);
+  grid-template-rows: repeat(var(--rows), 1fr);
   grid-auto-rows: 1fr;
-  padding: clamp(4px, 0.8vh, 12px) 0;
-  gap: clamp(3px, 0.44vh, 7px);
+  padding: clamp(4px, .75vh, 10px) 0;
+  gap: clamp(3px, .42vh, 6px);
   align-items: stretch;
 }
 .tile {
@@ -305,7 +296,8 @@ header .sub {
   background: var(--tile);
   color: var(--t);
   font-size: clamp(14px, min(1.28vw, 2.36vh), 28px);
-  border-radius: 6px;
+  border-radius: 7px;
+  transition: background .12s, color .12s;
   font-weight: 660;
 }
 .tile:enabled:hover {
@@ -314,29 +306,23 @@ header .sub {
   filter: none;
 }
 .tile.used {
-  background: var(--used);
+  background: transparent;
   box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--crossed);
-  text-decoration: line-through;
+  color: transparent;
   opacity: 1;
 }
 .tile.dice {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--tile);
-  grid-column: auto/-1;
 }
 .tile.dice:enabled:hover {
   background: var(--t);
   color: var(--on-tone);
 }
-.tile.dice svg {
-  width: 1.05em;
-  height: 1.05em;
-}
 #players {
   display: flex;
   gap: 10px;
-  padding: clamp(8px, 1.35vh, 18px) var(--g);
+  padding: clamp(6px, 1vh, 14px) var(--g);
   align-items: stretch;
   background: var(--bar);
   border-top: 1px solid var(--line);
@@ -347,10 +333,8 @@ header .sub {
   background: var(--player);
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: stretch;
-  padding: clamp(9px, 1.45vh, 18px) 15px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
   position: relative;
   overflow: hidden;
   text-align: left;
@@ -366,19 +350,8 @@ header .sub {
   line-height: 1.05;
   letter-spacing: -0.04em;
 }
-.player em {
-  font-style: normal;
-  color: var(--muted);
-  font-size: 0.75em;
-  display: flex;
-  gap: 3px;
-  align-items: center;
-}
 .player.won {
   background: var(--won);
-  color: var(--lime);
-}
-.player.won em {
   color: var(--lime);
 }
 .player i {
@@ -419,6 +392,8 @@ footer {
   filter: brightness(1.4);
 }
 #goal {
+  padding: 10px 12px;
+  background: transparent;
   color: var(--muted);
   white-space: nowrap;
   display: flex;
@@ -644,19 +619,39 @@ summary {
   stroke: none;
   fill: none;
 }
-.garland .bulb {
-  filter: drop-shadow(0 1px 3px currentColor);
+.mandarins { display:none; width:auto; height:clamp(34px,5.6vh,54px); stroke:none }
+@media (min-width:901px) {
+  .festive .mandarins { display:block }
+}
+.garland .bulb { filter:drop-shadow(0 1px 4px currentColor) }
+@media (prefers-reduced-motion:no-preference) {
+  .festive .bulb { animation:glimmer 3.8s ease-in-out infinite }
+  .festive .bulb:nth-child(2) { animation-delay:-.76s }
+  .festive .bulb:nth-child(3) { animation-delay:-1.52s }
+  .festive .bulb:nth-child(4) { animation-delay:-2.28s }
+  .festive .bulb:nth-child(5) { animation-delay:-3.04s }
+  @keyframes glimmer {
+    0%,100% { opacity:.52 }
+    32% { opacity:1; filter:brightness(1.16) drop-shadow(0 0 5px currentColor) }
+    68% { opacity:.82 }
+  }
 }
 [data-theme="light"] .garland .bulb {
-  filter: none;
+  filter: saturate(1.4) drop-shadow(0 1px 2px currentColor);
+}
+[data-theme="light"].festive body {
+  background:
+    radial-gradient(ellipse at top left, #cdf3ed, transparent 45%),
+    radial-gradient(ellipse at top right, #dbddff, transparent 48%),
+    linear-gradient(#edf6ff, #f9fcff 70%, #e4f2ff);
+}
+[data-theme="light"] .tile:enabled:not(.dice) {
+  box-shadow: inset 0 1px 0 #ffffff85, 0 2px 4px #173e7212;
 }
 #dialog p {
   overflow-wrap: anywhere;
 }
 @media (max-width: 1100px) {
-  header .sub {
-    display: none;
-  }
   .toolbar button {
     padding: 9px;
   }
@@ -665,10 +660,6 @@ summary {
   }
 }
 @media (max-width: 900px) {
-  .toolbar #log span,
-  .toolbar #setup span {
-    display: none;
-  }
   .garland {
     margin: 0;
   }
@@ -684,7 +675,6 @@ summary {
     grid-template-columns: minmax(165px, 0.95fr) repeat(var(--n), minmax(0, 1fr));
   }
   .player {
-    padding-inline: 11px;
     flex-basis: 125px;
   }
   .soundbar {
@@ -701,10 +691,7 @@ summary {
   :root {
     --g: 12px;
   }
-  header .sub,
   #counter,
-  .toolbar span,
-  .soundbar span,
   #goal span {
     display: none;
   }
@@ -715,7 +702,7 @@ summary {
     font-size: 18px;
   }
   #matrix {
-    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    grid-template-columns: repeat(var(--n), minmax(98px, 1fr));
     grid-template-rows: auto;
     gap: 4px 7px;
   }
@@ -732,8 +719,9 @@ summary {
   }
   .tiles {
     border: 0;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-auto-rows: minmax(30px, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(30px, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: minmax(34px, 1fr);
   }
   .tile {
     font-size: 13px;
@@ -820,9 +808,26 @@ summary {
   box-shadow: 0 0 4px #c6eaff88;
   animation: fall linear infinite;
 }
+#snowfall svg {
+  display: none;
+}
+[data-theme="light"] #snowfall {
+  mask-image: linear-gradient(90deg, #000, #0009 28%, #0009 72%, #000);
+}
 [data-theme="light"] #snowfall i {
-  background: #7aafd5;
-  box-shadow: 0 0 3px #fff;
+  color: #2575b8;
+  background: currentColor;
+  box-shadow: 0 0 0 1px #ffffffbf;
+}
+[data-theme="light"] #snowfall i:nth-child(4n+1) {
+  background: none;
+  box-shadow: none;
+}
+[data-theme="light"] #snowfall svg {
+  display: block;
+  width: calc(10px + 2 * var(--diameter));
+  height: auto;
+  filter: drop-shadow(0 1px 1px white);
 }
 @keyframes fall {
   0% {
@@ -851,16 +856,6 @@ summary {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 26vw;
-}
-#goal {
-  padding: 10px 12px;
-  color: var(--ink);
-}
-.divider {
-  width: 1px;
-  height: 1.2em;
-  background: var(--border);
-  margin: 0 0.4em;
 }
 #rules fieldset {
   border: 1px solid var(--line);
@@ -922,17 +917,110 @@ summary {
     padding: 8px;
     gap: 4px;
   }
-  #goal svg:nth-of-type(2) {
-    display: none;
-  }
   footer button {
     padding-inline: 7px;
   }
 }
+#game { color: var(--muted); font-size: 15px; }
+#elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 620;
+}
+#elapsed svg { color: var(--muted); width: 1.1em; }
+#courses { padding: 8px; font-size: 15px }
+.course { display:flex; margin-top:12px; text-align:left; width:100%; padding:16px; justify-content:space-between; overflow-wrap:anywhere }
+.course small { color:var(--muted); white-space:nowrap }
+
+/* Projector layout */
+#panel {
+  position:fixed; top:clamp(54px,8vh,84px); right:var(--g); width:min(300px,92vw);
+  padding:10px; max-height:82dvh; overflow:auto; z-index:8;
+  background:var(--panel); border:1px solid var(--line); border-radius:18px;
+  box-shadow:0 20px 64px #0005; display:grid; gap:5px
+}
+#panel > button { justify-content:flex-start; padding:13px; font-size:16px; background:transparent }
+#panel > button:hover { background:var(--button) }
+#panel .flex { padding:6px 0 10px }
+#panel .flex button { flex:1 }
+#counter { font-variant-numeric:tabular-nums; margin-right:8px }
+.category .desc { font-weight:450; display:block; color:var(--muted); font-size:clamp(12px,.93vw,17px); letter-spacing:0; margin-top:5px }
+.category .num { font-size:.78em; letter-spacing:0 }
+.category.focused, .category.focused .num { color:var(--lime) }
+.heading.focused { box-shadow:inset 0 -3px var(--t) }
+.tiles.focused .tile:enabled { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--t) 50%,transparent) }
+.tile.dice { font-size:clamp(12px,.97vw,19px); gap:5px; grid-column:-2; grid-row:1/-1; flex-direction:column; min-width:0 }
+.tile.dice svg { width:1.32em; height:1.32em }
+.tiles.done { display:flex; justify-content:center; color:var(--muted); gap:6px; align-items:center; font-size:.88em }
+.player[data-active="true"] { box-shadow:inset 0 0 0 2px var(--lime); background:color-mix(in srgb,var(--lime) 7%,var(--player)) }
+#players button { border-radius:12px }
+#reference { font-size:.74em; font-weight:450 }
+#price { font-size:clamp(28px,2.55vw,50px) }
+#questionArea strong { color:var(--t) }
+#questionArea code { color:var(--t); font-size:.88em }
+#questionArea img { max-width:86vw; max-height:30vh; object-fit:contain; background:white; border-radius:12px; padding:8px }
+#quick { gap:6px }
+#quick:has(#correct:disabled) button:disabled { display:none }
+#quick:has(#correct:disabled) #manual { color:var(--lime) }
+#hint { font-size:.94em; color:var(--muted) }
+@media(max-width:750px) { #hint { display:none } }
+#quick button { padding-inline:clamp(8px,1vw,18px); white-space:nowrap }
+#results { white-space:nowrap }
+#goal:hover { background:var(--button) }
+.summary { display:grid; gap:10px; padding:6px 0 14px; font-size:15px }
+.summary > div { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+.summary b { margin-left:auto; white-space:nowrap }
+.summary span { color:var(--muted); white-space:nowrap; font-size:.9em }
+.summary .passed { color:var(--lime) }
+#dialog:has(.summary) { width:min(610px,94vw) }
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes leave { from { background:var(--t); color:var(--on-tone) } to { background:transparent; color:transparent } }
+  .tile.last { animation:leave .62s ease-out both }
+  @keyframes return { from { opacity:.55 } to { opacity:1 } }
+  #questionArea { animation:return .18s ease-out }
+}
+@media (max-height:760px) and (min-width:751px) {
+  header { min-height:48px }
+  .category .desc { margin-top:3px; font-size:11px }
+  #matrix { grid-template-rows:36px repeat(var(--r),minmax(58px,1fr)) }
+  #players,footer { padding-block:6px }
+  .tile { min-height:21px }
+}
+@media (max-width:1100px) {
+  .category .desc { display:none }
+  footer { gap:5px }
+  #quick button, #goal, #results, #undo { padding-inline:8px }
+}
+@media(max-width:850px) {
+  footer { flex-wrap:wrap }
+  #quick { flex-wrap:wrap }
+  #reference { font-size:12px }
+}
+@media(max-width:750px) {
+  #matrix { grid-template-rows:auto; gap:0 6px }
+  #menu { font-size:0; padding:8px }
+  #menu svg { width:20px; height:20px }
+  #game, #elapsed { font-size:12px }
+  .tile.dice { font-size:12px; grid-row:auto; grid-column:1/-1; flex-direction:row }
+  #price { font-size:22px }
+}
+#players .pick { padding:clamp(7px,1vh,14px) 4px clamp(7px,1vh,14px) 14px; min-width:0; flex:1;
+  flex-direction:column; align-items:start; background:transparent; gap:4px }
+#players .pick .topline { max-width:100%; gap:5px }
+#players .adjust { align-self:center; background:transparent; color:var(--muted); padding:6px; min-width:39px; min-height:42px; font-size:20px }
+#players .adjust:hover { background:var(--button); color:var(--ink) }
+#players .pick:focus-visible,#players .adjust:focus-visible { outline-offset:-4px }
+#players .player[data-active=true] .topline::before { content:""; border-radius:50%; flex:none; width:8px; height:8px; background:var(--lime) }
+#players i { pointer-events:none }
+#players .topline span { min-width:0 }
+#players .pick:hover { background:color-mix(in srgb,var(--ink) 4%,transparent) }
 </style></head>
 <body>
 <div id="snowfall" aria-hidden="true" hidden></div>
-<div id="root">
+<div id="root" hidden>
   <header>
     <div class="brand">
       <svg viewBox="0 0 36 36" class="logo plain" aria-hidden="true">
@@ -953,7 +1041,10 @@ summary {
         </g></svg
       ><span id="brand"></span>
     </div>
-    <div class="sub">Викторина</div>
+    <span id="game"></span>
+    <span id="elapsed" title="Время игры с первого билета">
+      <span data-icon="timer"></span><span id="duration" role="timer" aria-label="Длительность игры">00:00</span>
+    </span>
     <div class="grow garland" aria-hidden="true">
       <svg xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -975,21 +1066,48 @@ summary {
         <rect width="100%" height="42" fill="url(#lights)" />
       </svg>
     </div>
+    <svg class="mandarins" viewBox="0 0 80 54" aria-hidden="true">
+      <defs>
+        <radialGradient id="peel" cx=".32" cy=".28" r=".78">
+          <stop stop-color="#ffda74"/><stop offset=".55" stop-color="#ff9922"/>
+          <stop offset="1" stop-color="#e45a09"/>
+        </radialGradient>
+        <g id="fruit">
+          <path fill="url(#peel)" d="M0 1C-25-5-26 32 0 32S24-5 0 1"/>
+          <path fill="#238453" d="M0 3Q-5-12-22-8Q-15 5 0 3"/>
+          <path fill="#70bf63" d="M0 3Q-9-6-22-8Q-15 5 0 3"/>
+          <path fill="#ffe294" d="M-13 9Q-10 5-7 7Q-13 13-13 9"/>
+          <circle cx="9" cy="22" r="1" fill="#cd570b"/>
+          <circle cx="12" cy="18" r=".8" fill="#cd570b"/>
+        </g>
+      </defs>
+      <use href="#fruit" transform="translate(52 14) rotate(-10) scale(-1.04 1.04)"/>
+      <use href="#fruit" transform="translate(27 22) rotate(10) scale(.9)"/>
+    </svg>
     <div id="counter"></div>
     <div class="toolbar">
-      <button class="bare" id="log" title="История и отмена" data-icon="history"><span>История</span></button>
-      <button id="setup" title="Игроки" data-icon="players"><span>Игроки</span></button>
-      <button id="newGame" title="Новая игра" data-icon="restart"><span>Новая игра</span></button>
-      <button class="bare" id="theme" aria-label="Переключить тему"></button>
-      <button class="bare" id="festive" data-icon="snow" aria-label="Новогоднее оформление"></button>
-      <button class="bare" id="fs" data-icon="expand" title="Во весь экран"></button>
+      <button class="bare" id="fs" data-icon="expand" title="Во весь экран" aria-label="Во весь экран"></button>
+      <button id="menu" data-icon="settings" aria-label="Меню" aria-expanded="false" aria-controls="panel">Меню</button>
     </div>
+    <aside id="panel" hidden>
+      <button id="setup" data-icon="players">Игроки</button>
+      <button id="log" data-icon="history">История</button>
+      <button id="rulesMenu" data-icon="settings">Настройки</button>
+      <button id="courses" data-icon="flag">Выбрать курс</button>
+      <div class="flex">
+        <button id="theme" aria-label="Сменить тему"></button>
+        <button id="festive" data-icon="snow" aria-label="Новогоднее оформление"></button>
+        <button id="keys" title="Горячие клавиши">Клавиши</button>
+      </div>
+      <button id="newGame" data-icon="restart">Новая игра</button>
+    </aside>
   </header>
   <main id="stage"><div id="matrix"></div></main>
   <section id="card" hidden>
     <div class="tags">
       <div class="code" id="qid"></div>
       <div id="cat"></div>
+      <small id="reference"></small>
       <div class="grow"></div>
       <strong id="price"></strong>
     </div>
@@ -1006,13 +1124,16 @@ summary {
   </section>
   <div id="players"></div>
   <footer>
-    <div class="soundbar">
-      <button class="yes" data-sound="yes" data-icon="check" title="Верно"><span>Верно</span></button
-      ><button class="no" data-sound="no" data-icon="x" title="Неверно"><span>Неверно</span></button
-      ><button class="win" data-sound="win" data-icon="cup" title="Фанфары"><span>Фанфары</span></button>
+    <div id="quick" class="flex" hidden>
+      <button class="yes" id="correct"></button>
+      <button class="win" id="half"></button>
+      <button class="no" id="wrong">Неверно</button>
+      <button id="manual" title="Изменить баллы">±</button>
     </div>
+    <span id="hint" hidden></span>
     <button id="mute" class="bare" data-icon="volume" title="Выключить звук"></button>
     <div class="grow"></div>
+    <button id="results" class="bare" data-icon="cup">Итоги</button>
     <button id="goal" title="Настройки игры" aria-label="Настройки игры"></button
     ><button id="undo" class="bare" title="Отменить последнее действие" data-icon="undo">
       <span class="wide">Отменить</span>
@@ -1023,7 +1144,9 @@ summary {
 <div id="alert" hidden role="status"></div>
 <script>
 'use strict';
-const BANK=__BANK__;
+const BANKS=__BANKS__;
+__DECK__
 </script><script>
 __SCRIPT__
+__LIVE__
 </script></body></html>

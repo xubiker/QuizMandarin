@@ -1,18 +1,30 @@
-# Only these paths belong to the public template.
+# Public template only. Private courses, local paths, builds and exports stay out.
 *
 !/.gitignore
 !/README.md
+!/quiz
 !/build.py
+!/serve.py
 !/requirements-pdf.txt
+
 !/src/
 !/src/app.js
 !/src/board.html
+!/src/deck.js
+!/src/live.js
 !/src/mobile.py
+!/src/phone.html
+!/src/phone.js
+
+!/example/
+!/example/quiz/
+!/example/quiz/questions.md
+!/example/astronomy/
+!/example/astronomy/questions.md
+
 !/tests/
 !/tests/test_build.py
-!/example/
-!/example/questions.md
-!/example/settings.json
+!/tests/deck.cjs
 !/.github/
 !/.github/workflows/
 !/.github/workflows/test.yml

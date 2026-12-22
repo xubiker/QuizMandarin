@@ -16,5 +16,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests
-      - run: node --check src/app.js
-      - run: python build.py
+      - run: for file in src/*.js; do node --check "$file"; done
+      - run: node tests/deck.cjs
+      - run: python quiz demo

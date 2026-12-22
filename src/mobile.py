@@ -5,6 +5,8 @@ from reportlab.pdfbase import pdfmetrics as fm
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.colors import HexColor as C
 from pathlib import Path
+import base64, io
+from reportlab.lib.utils import ImageReader
 
 W, H = 390, 744
 ink = "#172037"
@@ -32,7 +34,7 @@ def fonts():
 def lines(t, font, size, width):
     result = []
     row = ""
-    for w in t.replace(chr(96), "").replace("⊙", "[×]").split():
+    for w in t.replace("**", "").replace(chr(96), "").replace("⊙", "[×]").split():
         joined = (row + " " + w).strip()
         if fm.stringWidth(joined, font, size) <= width:
             row = joined
@@ -51,11 +53,11 @@ def lines(t, font, size, width):
     return result
 
 
-def create_pdf(filename, cats, prices, cards, title):
+def create_pdf(filename, courses):
     fonts()
     path = filename.with_suffix(".building")
     c = canvas.Canvas(str(path), pagesize=(W, H), pageCompression=1)
-    c.setTitle(title + " · Ответы ведущего")
+    c.setTitle("Ведущий · Exam Quiz")
     c.setAuthor("Exam Quiz")
 
     def box(x, y, w, h, col, r=0):
@@ -68,10 +70,12 @@ def create_pdf(filename, cats, prices, cards, title):
         (c.drawCentredString if center else c.drawString)(x, H - y, str(t))
 
     def link(id, x, y, w, h):
-        c.linkRect("", id, (x, H - y - h, x + w, H - y), relative=0, thickness=0)
+        c.linkRect(
+            "", prefix + id, (x, H - y - h, x + w, H - y), relative=0, thickness=0
+        )
 
     def page(key):
-        c.bookmarkPage(key)
+        c.bookmarkPage(prefix + key)
         box(0, 0, W, H, bg)
 
     def button(x, y, w, h, key, label, sz, color=navy, fg="#ffffff"):
@@ -82,139 +86,187 @@ def create_pdf(filename, cats, prices, cards, title):
     def finish():
         c.showPage()
 
-    home = "index0"
-    for offset in range(0, len(cats), 8):
-        idx = offset // 8
-        page("index" + str(idx))
-        if not idx:
-            c.addOutlineEntry("Все категории", home, level=0)
-        box(0, 0, W, 158, navy)
-        text(22, 37, lines(title, "B", 15, 338)[0], 15, "B", lime)
-        text(22, 86, "Ответы ведущего", 32, "B", "#ffffff")
-        text(22, 122, "Выберите категорию, затем код с экрана.", 16, "R", "#ccd4ea")
-        for i, (k, name) in enumerate(list(cats.items())[offset : offset + 8]):
-            y = 178 + 60 * i
-            box(16, y, 358, 52, "#ffffff", 12)
-            box(25, y + 8, 36, 36, navy, 9)
-            text(43, y + 32, k, 17, "B", lime, True)
-            parts = lines(name, "B", 16, 277)
-            for j, part in enumerate(parts[:2]):
-                text(74, y + 32 - (len(parts[:2]) - 1) * 9 + j * 18, part, 16, "B")
-            text(349, y + 32, "›", 21, "B", muted)
-            link("cat" + str(k), 16, y, 358, 52)
-        if offset:
-            button(16, 670, 164, 44, "index" + str(idx - 1), "Назад", 15)
-        if offset + 8 < len(cats):
-            button(198, 670, 172, 44, "index" + str(idx + 1), "Ещё категории", 15)
-        if len(cats) <= 7:
-            sample = next(iter(cards))
-            text(21, 609, f"Например, для кода {sample} выберите", 16, "R", muted)
-            text(
-                21,
-                633,
-                f"""категорию {cards[sample]['c']} и нажмите {sample}.""",
-                16,
-                "R",
-                muted,
-            )
-            text(
-                21, 696, f"{len(cards)} вопросов   /   Ответы и материалы", 15, "B", ink
-            )
-        finish()
-    destinations = {}
-    for k, name in cats.items():
-        groups = []
-        for i, (l, price) in enumerate(prices.items()):
-            ids = [v["id"] for v in cards.values() if v["c"] == k and v["l"] == l]
-            for chunk in range(0, len(ids), 12):
-                groups.append((i, price, ids[chunk : chunk + 12]))
-        for pageidx in range(0, len(groups), 3):
-            key = "cat" + str(k) + (("_" + str(pageidx)) if pageidx else "")
-            page(key)
-            if not pageidx:
-                c.addOutlineEntry(str(k) + ". " + name, key, level=0)
-            text(18, 30, "‹  Все категории", 16, "B", muted)
-            link(home, 10, 0, 200, 47)
-            for i, s in enumerate(lines(str(k) + ". " + name, "B", 21, 354)[:2]):
-                text(18, 65 + 24 * i, s, 21, "B")
-            y = 105
-            for i, price, ids in groups[pageidx : pageidx + 3]:
-                col = i % len(pale)
-                text(18, y + 14, str(price) + " б.", 16, "B", dark[col])
-                for j, id in enumerate(ids):
-                    destinations[id] = key
-                    button(
-                        17 + (j % 4) * 90,
-                        y + 27 + int(j / 4) * 49,
-                        84,
-                        43,
-                        "q" + id,
-                        id,
-                        17,
-                        pale[col],
-                        dark[col],
-                    )
-                y += 186
-            if pageidx:
-                button(
-                    17,
-                    674,
-                    165,
-                    45,
-                    "cat" + str(k) + ("_" + str(pageidx - 3) if pageidx > 3 else ""),
-                    "Назад",
-                    16,
-                )
-            if pageidx + 3 < len(groups):
-                button(
-                    193,
-                    674,
-                    180,
-                    45,
-                    "cat" + str(k) + "_" + str(pageidx + 3),
-                    "Ещё номера",
-                    16,
-                )
-            if len(groups) <= 3:
-                button(17, 674, 355, 45, home, "Все категории", 16)
+    prefix = ""
+    many = len(courses) > 1
+    titles = [(b["title"] + " " + b["year"]).strip() for b in courses]
+
+    def menu(items, name, heading, subtitle, destinations, parent=None):
+        for start in range(0, len(items), 8):
+            page(name + str(start))
+            box(0, 0, W, 153, navy)
+            if parent:
+                text(20, 34, "‹  Курсы", 16, "B", lime)
+                c.linkRect("", parent, (0, H - 52, W, H), thickness=0)
+            text(20, 83, lines(heading, "B", 26, 350)[0], 26, "B", "#ffffff")
+            text(20, 122, subtitle, 16, "R", "#ccd4ea")
+            for j, (number, title) in enumerate(items[start : start + 8]):
+                y = 170 + 60 * j
+                box(16, y, 358, 52, "#ffffff", 12)
+                box(25, y + 8, 36, 36, navy, 9)
+                text(43, y + 32, number, 16, "B", lime, True)
+                parts = lines(title, "B", 16, 268)[:2]
+                for i, part in enumerate(parts):
+                    text(74, y + 32 - (len(parts) - 1) * 9 + i * 18, part, 16, "B")
+                text(349, y + 32, "›", 21, "B", muted)
+                link(destinations[start + j], 16, y, 358, 52)
+            if start:
+                button(16, 670, 166, 46, name + str(start - 8), "Назад", 16)
+            if start + 8 < len(items):
+                button(197, 670, 176, 46, name + str(start + 8), "Далее", 16)
             finish()
-    for id, d in cards.items():
-        page("q" + id)
-        k = d["c"]
-        i = list(prices).index(d["l"]) % len(pale)
-        box(0, 0, W, 87, navy)
-        text(19, 49, id, 32, "B", lime)
-        text(270, 43, str(prices[d["l"]]) + " б.", 16, "B", "#ffffff")
-        text(19, 72, cats[k][:42], 14, "R", "#dce3f5")
-        link(destinations[id], 0, 0, W, 87)
-        for size in range(22, 10, -1):
-            qs = lines(d["q"], "B", size, 348)
-            ans = lines(d["a"], "R", size, 321)
-            src = lines(d["s"], "R", 13, 348)
-            if len(qs) * size * 1.2 + len(ans) * size * 1.25 + len(src) * 16 < 472:
-                break
-        y = 107
-        for t in qs:
-            text(21, y + size, t, size, "B")
-            y += size * 1.2
-        y += 22
-        h = 55 + len(ans) * size * 1.25
-        box(16, y, 358, h, pale[i], 13)
-        text(34, y + 25, "ОТВЕТ", 13, "B", dark[i])
-        y += 35
-        for t in ans:
-            text(34, y + size, t, size, "R")
-            y += size * 1.25
-        y += 43
-        for t in src:
-            text(21, y, t, 13, "R", muted)
-            y += 16
-        if y >= 676:
-            raise ValueError(
-                f"Сократите текст карточки {id} для PDF или соберите HTML без --pdf"
+
+    if many:
+        menu(
+            list(enumerate(titles, 1)),
+            "courses",
+            "Ведущий",
+            "Выберите курс",
+            [f"{i}/index0" for i in range(len(courses))],
+        )
+    for index, bank in enumerate(courses):
+        prefix = f"{index}/"
+        levels, cards = bank["levels"], bank["cards"]
+        cats = dict(zip(bank["numbers"], bank["categories"]))
+        c.addOutlineEntry(titles[index], prefix + "index0", level=0)
+        menu(
+            list(cats.items()),
+            "index",
+            titles[index],
+            "Выберите тему",
+            [f"cat{k}-0" for k in cats],
+            f"courses{index//8*8}" if many else None,
+        )
+        destinations, level_index, codes = {}, {}, {}
+        for row, (k, name) in enumerate(cats.items()):
+            home = f"index{row//8*8}"
+            chunks = []
+            for g in bank["groups"]:
+                if g["k"] != row:
+                    continue
+                for start in range(0, len(g["ids"]), 15):
+                    chunks.append((g["l"], start, g["ids"][start : start + 15]))
+            for offset in range(0, len(chunks), 3):
+                key = f"cat{k}-{offset}"
+                page(key)
+                if offset == 0:
+                    c.addOutlineEntry(str(k) + ". " + name, prefix + key, level=1)
+                text(18, 28, "‹  Все темы", 15, "B", muted)
+                link(home, 0, 0, W, 42)
+                for line, part in enumerate(lines(f"{k}. {name}", "B", 18, 354)[:2]):
+                    text(18, 58 + 21 * line, part, 18, "B")
+                text(
+                    18,
+                    101,
+                    "Игра 1 — по номеру. Далее — по метке PDF.",
+                    14,
+                    "R",
+                    muted,
+                )
+                y = 115
+                for i, start, ids in chunks[offset : offset + 3]:
+                    col = i % len(pale)
+                    text(
+                        18, y + 14, str(levels[i]["points"]) + " б.", 16, "B", dark[col]
+                    )
+                    for j, qid in enumerate(ids):
+                        code = f"{k}.{i + 1}.{start + j + 1}"
+                        x, top = 16 + (j % 5) * 72, y + 21 + (j // 5) * 49
+                        box(x, top, 67, 45, pale[col], 8)
+                        text(
+                            x + 33.5,
+                            top + 20,
+                            str(start + j + 1),
+                            17,
+                            "B",
+                            dark[col],
+                            True,
+                        )
+                        text(
+                            x + 33.5,
+                            top + 37,
+                            code,
+                            12,
+                            "R",
+                            dark[col],
+                            True,
+                        )
+                        codes[qid] = code
+                        destinations[qid] = key
+                        level_index[qid] = i
+                        link("q" + qid, x, top, 67, 45)
+                    y += 181
+                if offset:
+                    button(16, 674, 170, 46, f"cat{k}-{offset-3}", "Назад", 16)
+                if offset + 3 < len(chunks):
+                    button(195, 674, 179, 46, f"cat{k}-{offset+3}", "Ещё номера", 16)
+                if len(chunks) <= 3:
+                    button(16, 674, 358, 46, home, "Все темы", 16)
+                finish()
+        for id, d in cards.items():
+            page("q" + id)
+            k = d["c"]
+            home = f"index{bank['numbers'].index(k)//8*8}"
+            i = level_index[id] % len(pale)
+            box(0, 0, W, 87, navy)
+            text(19, 49, codes[id], 32, "B", lime)
+            text(
+                270,
+                43,
+                str(levels[level_index[id]]["points"]) + " б.",
+                16,
+                "B",
+                "#ffffff",
             )
-        button(16, 674, 174, 48, destinations[id], "‹  К номерам", 16)
-        button(199, 674, 175, 48, home, "Все категории", 16)
-        finish()
+            text(19, 72, lines(cats[k], "R", 14, 345)[0], 14, "R", "#dce3f5")
+            link(destinations[id], 0, 0, W, 87)
+            image = None
+            extra = 0
+            if "image" in d:
+                image = ImageReader(
+                    io.BytesIO(base64.b64decode(d["image"]["url"].split(",")[1]))
+                )
+                w, h = image.getSize()
+                scale = min(348 / w, 155 / h)
+                extra = h * scale + 12
+            for size in range(22, 10, -1):
+                qs = lines(d["q"], "B", size, 348)
+                ans = lines(d["a"], "R", size, 321)
+                src = lines(d["s"], "R", 13, 348)
+                if (
+                    len(qs) * size * 1.2
+                    + len(ans) * size * 1.25
+                    + len(src) * 16
+                    + extra
+                    < 472
+                ):
+                    break
+            y = 107
+            for t in qs:
+                text(21, y + size, t, size, "B")
+                y += size * 1.2
+            if image:
+                y += extra
+                c.drawImage(
+                    image, (W - w * scale) / 2, H - y, w * scale, h * scale, mask="auto"
+                )
+            y += 22
+            h = 55 + len(ans) * size * 1.25
+            box(16, y, 358, h, pale[i], 13)
+            text(34, y + 25, "ОТВЕТ", 13, "B", dark[i])
+            y += 35
+            for t in ans:
+                text(34, y + size, t, size, "R")
+                y += size * 1.25
+            y += 43
+            for t in src:
+                text(21, y, t, 13, "R", muted)
+                y += 16
+            if y >= 676:
+                raise ValueError(
+                    f"Сократите текст карточки {id} для PDF или соберите HTML без --pdf"
+                )
+            button(16, 674, 174, 48, destinations[id], "‹  К номерам", 16)
+            button(199, 674, 175, 48, home, "Все темы", 16)
+            finish()
     c.save()
     path.replace(filename)
