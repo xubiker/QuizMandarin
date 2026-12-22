@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" class="logo" role="img" aria-label="QuizMandarin" style="stroke:none">
+  <defs>
+    <radialGradient id="citrus" cx=".32" cy=".22" r=".81">
+      <stop stop-color="#ffbf3f"/>
+      <stop offset=".6" stop-color="#ff8c12"/>
+      <stop offset="1" stop-color="#f0540c"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#citrus)" d="M47 23C25 17 7 32 7 55c0 22 17 37 41 37s41-15 41-37C89 32 70 17 47 23Z"/>
+  <path fill="#fff6c5" d="M18 43q3-12 14-12c4 1 0 4-4 7s-10 12-10 5Z" opacity=".68"/>
+  <path d="M37 47c1-13 24-14 24 0 0 9-13 9-13 17" fill="none" style="stroke:#fff;stroke-width:8;stroke-linecap:round"/>
+  <circle cx="48" cy="76" r="4.7" fill="white"/>
+  <g fill="#c84609" opacity=".55">
+    <circle cx="70" cy="68" r="2"/><circle cx="75" cy="61" r="1.6"/><circle cx="77" cy="69" r="1.3"/>
+  </g>
+  <path fill="#158655" d="M46 25Q53 0 85 6Q79 32 46 25"/>
+  <path fill="#65cb61" d="M46 25Q53 0 85 6Q63 11 46 25"/>
+  <g class="hat" display="none" transform="rotate(-16 34 27)">
+    <path fill="#ef334c" d="M12 28Q35-17 64 15L49 12L57 29Z"/>
+    <path fill="#bd1637" d="M49 12Q34 16 31 26L54 25Z"/>
+    <circle cx="63" cy="15" r="7" fill="#fff" style="stroke:#dedff2;stroke-width:1.3"/>
+    <path d="M12 30Q33 23 56 30" style="fill:none;stroke:#d9e3f5;stroke-width:13;stroke-linecap:round"/>
+    <path d="M12 29Q33 22 56 29" style="fill:none;stroke:white;stroke-width:10;stroke-linecap:round"/>
+  </g>
+</svg>

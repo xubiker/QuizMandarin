@@ -28,6 +28,8 @@ function courses() {
 }
 function openCourse(course, n) {
   bank = course;
+  document.title = label(course) + ' · QuizMandarin · Ведущий';
+  document.documentElement.classList.toggle('festive', course.festive);
   $('header').hidden = search.hidden = false;
   $('#course').textContent = label(course) + (BANKS.length > 1 ? ' ▾' : '');
   $('#course').disabled = BANKS.length === 1 || linked;

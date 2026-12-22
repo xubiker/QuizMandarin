@@ -165,7 +165,7 @@ function startCourse(course) {
     state = fresh();
   total = state.groups.reduce((a, g) => a + g.ids.length, 0);
   $('brand').textContent = $('brand').title = label(BANK);
-  document.title = label(BANK) + ' · Викторина';
+  document.title = label(BANK) + ' · QuizMandarin';
   $('root').hidden = false;
   $('courses').hidden = BANKS.length === 1;
   render();

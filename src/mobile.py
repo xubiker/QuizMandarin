@@ -57,8 +57,8 @@ def create_pdf(filename, courses):
     fonts()
     path = filename.with_suffix(".building")
     c = canvas.Canvas(str(path), pagesize=(W, H), pageCompression=1)
-    c.setTitle("Ведущий · Exam Quiz")
-    c.setAuthor("Exam Quiz")
+    c.setTitle("Ведущий · QuizMandarin")
+    c.setAuthor("QuizMandarin")
 
     def box(x, y, w, h, col, r=0):
         c.setFillColor(C(col))

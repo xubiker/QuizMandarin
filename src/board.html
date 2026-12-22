@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Exam Quiz</title><style>
+<title>QuizMandarin</title>__ICON__<style>
 * {
   box-sizing: border-box;
 }
@@ -42,7 +42,6 @@
   --tone4: #ffabc6;
   --fill4: #462b45;
   --cord: #667799;
-  --gold: #ffd17a;
 }
 
 :root[data-theme="light"] {
@@ -82,7 +81,6 @@
   --tone4: #932e5d;
   --fill4: #ffdded;
   --cord: #778cab;
-  --gold: #cf8000;
 }
 :root[data-theme="light"] button:enabled:hover,
 :root[data-theme="light"] .playing {
@@ -194,8 +192,8 @@ header {
   letter-spacing: -0.04em;
 }
 .logo {
-  width: 1.55em;
-  height: 1.55em;
+  width: 1.78em;
+  height: 1.78em;
   color: var(--lime);
 }
 .grow {
@@ -598,12 +596,10 @@ summary {
 #fs {
   padding-inline: 9px;
 }
-.tree,
-.festive .plain,
 .garland svg {
   display: none;
 }
-.festive .tree,
+.festive .logo .hat,
 .festive .garland svg {
   display: block;
 }
@@ -1023,23 +1019,7 @@ summary {
 <div id="root" hidden>
   <header>
     <div class="brand">
-      <svg viewBox="0 0 36 36" class="logo plain" aria-hidden="true">
-        <path d="M5 6h14l12 12-12 12H5l12-12z" fill="currentColor" stroke="none" />
-        <path d="m4 13 5 5-5 5" stroke-width="3" /></svg
-      ><svg class="logo tree" viewBox="0 0 36 36" aria-hidden="true" stroke="none">
-        <path d="M18 6 8 18h5L5 26h5l-5 6h26l-5-6h5l-8-8h5Z" fill="var(--tone0)" stroke="none" />
-        <path
-          d="m18 0 1.8 3.6 4 .6-2.9 2.9.7 4L18 9.2l-3.6 1.9.7-4-2.9-2.9 4-.6Z"
-          fill="var(--gold)"
-          stroke="none"
-        />
-        <path d="M11 21q8 3 13-2M10 27q8 3 16-1" stroke="var(--bg)" stroke-width="1.6" />
-        <g style="stroke: none">
-          <circle cx="16" cy="16" r="2" fill="#ec5265" />
-          <circle cx="21" cy="25" r="2" fill="#ffba39" />
-          <circle cx="12" cy="29" r="1.8" fill="#ed667d" />
-        </g></svg
-      ><span id="brand"></span>
+      __LOGO__<span id="brand"></span>
     </div>
     <span id="game"></span>
     <span id="elapsed" title="Время игры с первого билета">

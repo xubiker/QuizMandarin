@@ -240,12 +240,16 @@ def load_course(bank):
 
 
 def render(template, script, banks):
+    logo = (src / "logo.svg").read_text(encoding="utf-8")
+    icon = base64.b64encode(logo.encode()).decode("ascii")
     data = json.dumps(banks, ensure_ascii=False, separators=(",", ":")).replace(
         "<", r"\u003c"
     )
     return (
         (src / template)
         .read_text(encoding="utf-8")
+        .replace("__LOGO__", logo)
+        .replace("__ICON__", f'<link rel="icon" href="data:image/svg+xml;base64,{icon}">')
         .replace("__SCRIPT__", (src / script).read_text(encoding="utf-8"))
         .replace("__DECK__", (src / "deck.js").read_text(encoding="utf-8"))
         .replace("__LIVE__", (src / "live.js").read_text(encoding="utf-8"))

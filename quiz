@@ -65,7 +65,8 @@ def arguments(argv):
     parser = argparse.ArgumentParser(
         usage="./quiz [команда] [путь] [--pdf]",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        description="""Без команды обновляется последний курс или каталог.
+        description="""QuizMandarin · One Markdown. Many questions. No panic.
+Без команды обновляется последний курс или каталог.
 
   demo                  собрать открытые примеры в demo/
   build [путь]          собрать один файл .md или папку курсов

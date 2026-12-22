@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ведущий</title>
+<title>QuizMandarin · Ведущий</title>__ICON__
 <style>
 * { box-sizing:border-box }
 :root {
@@ -18,7 +18,9 @@ button:active { filter:brightness(1.3) }
 [hidden] { display:none!important }
 header, .row, nav, label { display:flex; justify-content:space-between; align-items:center; gap:8px }
 header { padding-bottom:6px; border-bottom:1px solid #313951; margin-bottom:10px }
-#course { text-align:left; padding:0; color:var(--lime); background:none; min-width:0 }
+.logo { width:32px; height:32px; flex:none }
+.festive .logo .hat { display:block }
+#course { flex:1; text-align:left; padding:0; color:var(--lime); background:none; min-width:0 }
 #course:disabled { opacity:1; cursor:default }
 #game { width:3.4em; text-align:center; padding:8px 2px; font:inherit; font-weight:bold; appearance:textfield }
 .round { display:flex; align-items:center; gap:5px }
@@ -59,7 +61,7 @@ main small { display:block; padding-bottom:24px }
 #status:not(:empty) { margin:8px 0; color:var(--muted); font-size:14px }
 </style></head>
 <body>
-<header hidden><button id="course" title="Сменить курс"></button>
+<header hidden>__LOGO__<button id="course" title="Сменить курс"></button>
 <div class="round"><label>Игра <input id="game" type="number" min="1" step="1" inputmode="numeric" value="1"></label><button id="nextGame" aria-label="Следующая игра">+</button></div></header>
 <input id="search" type="search" placeholder="Код или текст вопроса" aria-label="Поиск" hidden>
 <div id="status" role="status"></div>
