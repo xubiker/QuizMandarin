@@ -1,0 +1,18 @@
+# Only these paths belong to the public template.
+*
+!/.gitignore
+!/README.md
+!/build.py
+!/requirements-pdf.txt
+!/src/
+!/src/app.js
+!/src/board.html
+!/src/mobile.py
+!/tests/
+!/tests/test_build.py
+!/example/
+!/example/questions.md
+!/example/settings.json
+!/.github/
+!/.github/workflows/
+!/.github/workflows/test.yml
