@@ -5,7 +5,7 @@
 !/quiz
 !/build.py
 !/serve.py
-!/requirements-pdf.txt
+!/requirements.txt
 
 !/src/
 !/src/app.js
@@ -13,15 +13,13 @@
 !/src/deck.js
 !/src/live.js
 !/src/logo.svg
-!/src/mobile.py
+!/preview.png
 !/src/phone.html
 !/src/phone.js
 
-!/example/
-!/example/quiz/
-!/example/quiz/questions.md
-!/example/astronomy/
-!/example/astronomy/questions.md
+!/examples/
+!/examples/simple.md
+!/examples/categories.md
 
 !/tests/
 !/tests/test_build.py

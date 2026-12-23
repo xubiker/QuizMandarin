@@ -2,60 +2,110 @@
 
 from pathlib import Path
 import base64, io
-import argparse, re, json, hashlib, random, tempfile
+import re, json, hashlib, random, tempfile
 
 ROOT = Path(__file__).resolve().parent
 src = ROOT / "src"
 
 
-def illustration(path, line):
-    if line.startswith("$$") and line.endswith("$$"):
-        from matplotlib.mathtext import math_to_image
+def formulas(texts):
+    result = {}
+    for text in texts:
+        for token in re.findall(r"`[^`]*`|\$\$[^$]+\$\$|\$[^$\n]+\$", text):
+            if token.startswith("$") and token not in result:
+                result[token] = formula(token)
+    return result
 
-        target = io.BytesIO()
-        math_to_image("$" + line[2:-2] + "$", target, dpi=260, format="png")
-        data, alt, mime = target.getvalue(), line[2:-2], "png"
-    else:
-        match = re.fullmatch(r"!\[([^\]]*)\]\((.+)\)", line)
-        if not match:
-            raise ValueError("Пример рисунка — ![Схема](images/net.png)")
-        alt, name = match.groups()
-        file = (path.parent / name).resolve()
-        if not file.is_relative_to(path.parent.resolve()):
-            raise ValueError("Рисунок должен находиться в папке курса")
-        data = file.read_bytes()
-        if data.startswith(b"\x89PNG\r\n\x1a\n"):
-            mime = "png"
-        elif data.startswith(b"\xff\xd8\xff"):
-            mime = "jpeg"
-        else:
-            raise ValueError("Нужен PNG или JPEG")
+
+def formula(token):
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.mathtext import MathTextParser
+    import numpy as np
+    from PIL import Image
+
+    # 24 pt at 300 dpi gives 100 pixels per em, including the baseline offset.
+    expression = token.strip("$").strip()
+    try:
+        if not expression or len(expression) > 512:
+            raise ValueError("Укажите от 1 до 512 символов")
+        parsed = MathTextParser("agg").parse(
+            f"${expression}$", dpi=300, prop=FontProperties(size=24)
+        )
+    except ValueError as error:
+        raise ValueError(f"Проверьте формулу {token} — {error}") from error
+    alpha = Image.fromarray(np.asarray(parsed.image))
+    image = Image.new("RGBA", alpha.size)
+    image.putalpha(alpha)
+    target = io.BytesIO()
+    image.save(target, format="PNG")
+    return dict(
+        url="data:image/png;base64," + base64.b64encode(target.getvalue()).decode(),
+        width=image.width / 100,
+        height=image.height / 100,
+        depth=parsed.depth / 100,
+    )
+
+
+def illustration(line):
+    match = re.fullmatch(
+        r"!\[([^\]]*)\]\(data:image/(png|jpeg);base64,([A-Za-z0-9+/=]+)\)", line
+    )
+    if not match:
+        raise ValueError(
+            "Вставьте PNG или JPEG прямо в Markdown через data:image/...;base64"
+        )
+    alt, mime, encoded = match.groups()
+    data = base64.b64decode(encoded, validate=True)
+    if not data.startswith(b"\x89PNG\r\n\x1a\n" if mime == "png" else b"\xff\xd8\xff"):
+        raise ValueError("Проверьте формат встроенного рисунка")
     return dict(
         alt=alt, url=f"data:image/{mime};base64," + base64.b64encode(data).decode()
     )
 
 
-def readbank(path, text=None):
-    if text is None:
-        text = path.read_text(encoding="utf-8-sig")
-    cats = {}
+def readbank(text, config, offset):
+    topics = (
+        [v.strip() for v in config["категории"].split(";")]
+        if "категории" in config
+        else []
+    )
+    if any(not v for v in topics) or len(set(topics)) != len(topics):
+        raise ValueError("Укажите разные категории через точку с запятой")
+    cats = dict(enumerate(topics, 1))
+    seen = set()
     prices = {}
     cards = {}
-    current = level = None
+    current = None
     prev = question_line = None
-    lines = text.splitlines()
-    values = sorted(
-        {
-            int(m[1])
-            for line in lines
-            if (m := re.fullmatch(r"### (\d+)(?: +балл\w*)?", line.strip()))
-        }
-    )
+    lines = [line.strip() for line in text.splitlines()]
+    if "баллы" in config:
+        tokens = [v.strip() for v in config["баллы"].split(",")]
+        if not all(v.isdecimal() and 1 <= int(v) <= 999999 for v in tokens):
+            raise ValueError("Баллы — целые числа от 1 до 999999 через запятую")
+        values = sorted(map(int, tokens))
+        if len(set(values)) != len(values):
+            raise ValueError("Стоимость повторяется")
+        prices = dict(enumerate(values, 1))
+    else:
+        values = sorted(
+            {
+                int(m[1])
+                for line in lines
+                if (m := re.fullmatch(r"### (\d+)(?: +балл\w*)?", line))
+            }
+        )
     auto_levels = {price: i for i, price in enumerate(values, 1)}
-    counts = {}
-    for line_no, line in enumerate(lines, 1):
-        line = line.strip()
-
+    if not any(line.startswith("## ") for line in lines):
+        if len(topics) > 1:
+            raise ValueError("Добавьте заголовки ## с названиями категорий")
+        current = 1
+        cats.setdefault(1, "Вопросы")
+    if not any(line.startswith("### ") for line in lines) and not prices:
+        prices = {1: 100}
+    default_level = 1 if len(prices) == 1 else None
+    level = default_level
+    counts, by_group = {}, {}
+    for line_no, line in enumerate(lines, 1 + offset):
         def err(t):
             raise ValueError(f"Строка {line_no}. {t}")
 
@@ -64,24 +114,33 @@ def readbank(path, text=None):
                 f"Строка {question_line}. Добавьте ответ через > после вопроса"
             )
         if line.startswith("## "):
-            level = prev = None
+            level, prev = default_level, None
             m = re.fullmatch(r"## (?:(\d+)\.\s+)?(.+)", line)
-            current = int(m[1]) if m[1] else len(cats) + 1
-            if current in cats:
+            if topics:
+                title = line[3:].strip()
+                if title not in topics:
+                    err(f"Нет категории «{title}» в настройках")
+                current = topics.index(title) + 1
+            else:
+                current = int(m[1]) if m[1] else len(cats) + 1
+                cats[current] = m[2]
+            if current in seen:
                 err("Повтор категории")
-            cats[current] = m[2]
+            seen.add(current)
         elif line.startswith("### "):
             m = re.fullmatch(r"### (?:(\d+)\.(\d+)\s*·\s*)?(\d+)(?: +балл\w*)?", line)
             if not m or current is None or (m[1] and current != int(m[1])):
                 err("Укажите тему и стоимость, например ### 100")
             v = int(m[3])
+            if "баллы" in config and v not in auto_levels:
+                err(f"Добавьте {v} в настройку «Баллы»")
             level = int(m[2]) if m[2] else auto_levels[v]
             prev = None
             if not 1 <= v <= 999999 or prices.setdefault(level, v) != v:
                 err("Цена уровня должна быть одинаковой во всех категориях")
         elif line.startswith(("- ", "**[")):
-            if level is None:
-                err("Перед вопросом укажите тему и стоимость")
+            if current is None or level is None:
+                err("Проверьте заголовки категории и стоимости перед вопросом")
             key = (current, level)
             if line.startswith("- "):
                 number = counts.get(key, 0) + 1
@@ -91,16 +150,28 @@ def readbank(path, text=None):
                 if not m or key != (int(m[1]), int(m[2])):
                     err("Проверьте номер вопроса и его раздел")
                 number, question = int(m[3]), m[4]
+            if number < 1:
+                err("Нумерация начинается с 1")
             counts[key] = max(number, counts.get(key, 0))
             prev = f"{current}.{level}.{number}"
             if prev in cards:
                 err("Повтор кода " + prev)
             question_line = line_no
-            cards[prev] = dict(id=prev, c=current, l=level, q=question, a="", s="")
-        elif line.startswith(("![", "$$")):
+            cards[prev] = dict(q=question, a="", s="")
+            by_group.setdefault(key, []).append(prev)
+        elif line.startswith("$$"):
+            if (
+                not prev
+                or cards[prev]["a"]
+                or len(line) <= 4
+                or not line.endswith("$$")
+            ):
+                err("Запишите блок $$формула$$ одной строкой после вопроса")
+            cards[prev]["q"] += " " + line
+        elif line.startswith("!["):
             if prev is None or "image" in cards[prev] or cards[prev]["a"]:
-                err("Один рисунок или формула между вопросом и ответом")
-            cards[prev]["image"] = illustration(path, line)
+                err("Один рисунок между вопросом и ответом")
+            cards[prev]["image"] = illustration(line)
         elif line.startswith(">"):
             if prev is None:
                 err("Перед ответом нужен вопрос")
@@ -118,32 +189,37 @@ def readbank(path, text=None):
                 cards[prev]["s"] = value[1:-1].strip()
             else:
                 err("Лишняя строка после ответа")
-    if any(n <= 0 for n in (*cats, *prices)) or any(
-        int(q.split(".")[-1]) <= 0 for q in cards
-    ):
+    if 0 in cats or 0 in prices:
         raise ValueError("Нумерация начинается с 1")
-    if not cards or not prices or not cats:
+    if not cards:
         raise ValueError("Банк пуст")
     if prev and not cards[prev]["a"]:
         raise ValueError(
             f"Строка {question_line}. Добавьте ответ через > после вопроса"
         )
     for k in cats:
-        if not any(v["c"] == k for v in cards.values()):
+        if not any(topic == k for topic, _ in by_group):
             raise ValueError(f"Нет вопросов в категории {k}")
     if len(set(prices.values())) != len(prices):
         raise ValueError("Для каждого уровня нужна своя стоимость")
-    return cats, dict(sorted(prices.items())), cards
+    prices = dict(sorted(prices.items()))
+    groups = [
+        dict(k=i, l=j, ids=by_group.get((k, l), []))
+        for i, k in enumerate(cats)
+        for j, l in enumerate(prices)
+    ]
+    return cats, prices, cards, groups, not seen and not topics
 
 
 def load_course(bank):
     text = bank.read_text(encoding="utf-8-sig")
-    raw = text
     config, timers = {}, {}
+    offset = 0
     if text.startswith("---\n"):
         header, end, text = text[4:].partition("\n---\n")
         if not end:
             raise ValueError("Закройте настройки строкой ---")
+        offset = header.count("\n") + 3
         for number, line in enumerate(header.splitlines(), 2):
             if not line.strip():
                 continue
@@ -160,19 +236,28 @@ def load_course(bank):
                         f"Строка {number}. Пример настройки — 100: 60 с, 1 бонус"
                     )
                 timers[int(key)] = (int(match[1]), int(match[2] or 0))
-            elif key in ("название", "год", "порог", "оформление"):
+            elif key in (
+                "название",
+                "год",
+                "порог",
+                "оформление",
+                "категории",
+                "баллы",
+                "шанс бонуса",
+            ):
                 config[key] = value
             else:
                 raise ValueError(f"Строка {number}. Неизвестная настройка «{key}»")
     heading = re.search(r"^# (.+)$", text, re.M)
     title = config.get("название", heading[1].strip() if heading else bank.stem)
-    if not isinstance(title, str) or not title.strip():
+    if not title.strip():
         raise ValueError("Нужно название курса")
     goal = config.get("порог", "600")
     if not goal.isdecimal() or not 1 <= int(goal) <= 999999999:
         raise ValueError("Порог должен быть целым числом от 1 до 999999999")
     goal = int(goal)
-    cats, prices, cards = readbank(bank, raw)
+    # Keep line numbers in diagnostics relative to the original Markdown.
+    cats, prices, cards, groups, flat = readbank(text, config, offset)
     if config.get("оформление", "обычное") not in ("обычное", "зимнее"):
         raise ValueError("Оформление — обычное или зимнее")
     titles, subtitles = [], []
@@ -181,7 +266,6 @@ def load_course(bank):
         titles.append(title_part)
         subtitles.append(subtitle)
     levels = []
-    groups = []
     if timers.keys() - set(prices.values()):
         raise ValueError("В настройках указана стоимость, которой нет в вопросах")
     for l, v in prices.items():
@@ -189,26 +273,13 @@ def load_course(bank):
         if not 1 <= secs <= 3600 or not 0 <= bonus <= 100:
             raise ValueError("Проверьте время и число бонусов")
         levels.append(dict(points=v, seconds=secs, bonus=bonus))
-    for k_index, k in enumerate(cats):
-        for l_index, l in enumerate(prices):
-            groups.append(
-                dict(
-                    k=k_index,
-                    l=l_index,
-                    ids=[
-                        id
-                        for id, item in cards.items()
-                        if (item["c"], item["l"]) == (k, l)
-                    ],
-                )
-            )
-    if any(
-        not any(g["ids"] and g["l"] == i for g in groups) for i in range(len(levels))
-    ):
-        raise ValueError("Пустой уровень")
+    for i, level in enumerate(levels):
+        level["questions"] = sum(len(g["ids"]) for g in groups if g["l"] == i)
+        if not level["questions"]:
+            raise ValueError("Пустой уровень")
     public = dict(
         title=title.strip(),
-        year=str(config.get("год", "")),
+        year=config.get("год", ""),
         goal=goal,
         levels=levels,
         groups=groups,
@@ -223,17 +294,15 @@ def load_course(bank):
     public["version"] = hashlib.sha256(
         json.dumps(public, sort_keys=True).encode()
     ).hexdigest()[:16]
-    # Changing the decoration must not reshuffle the deck or reset saved games.
+    # Presentation and draw probability do not change question numbering or saved games.
+    chance = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*%?", config.get("шанс бонуса", "5%"))
+    if not chance or not 0 <= (percent := float(chance[1].replace(",", "."))) <= 100:
+        raise ValueError("Шанс бонуса — от 0% до 100%, например 5%")
+    public["bonusChance"] = percent / 100
     public["festive"] = config.get("оформление") == "зимнее"
-    # The first deal also goes into the static PDF. Both HTML views can redeal.
+    if flat:
+        public["flat"] = True
     rng = random.Random(public["version"])
-    for i, level in enumerate(levels):
-        pool = [g for g in groups if g["l"] == i and g["ids"]]
-        slots = [(g, pos) for g in pool for pos in range(len(g["ids"]))]
-        rng.shuffle(slots)
-        for j in range(level["bonus"]):
-            g, pos = slots[j % len(slots)]
-            g.setdefault("bonus", []).append(pos)
     for group in groups:
         rng.shuffle(group["ids"])
     return public, cards
@@ -249,7 +318,9 @@ def render(template, script, banks):
         (src / template)
         .read_text(encoding="utf-8")
         .replace("__LOGO__", logo)
-        .replace("__ICON__", f'<link rel="icon" href="data:image/svg+xml;base64,{icon}">')
+        .replace(
+            "__ICON__", f'<link rel="icon" href="data:image/svg+xml;base64,{icon}">'
+        )
         .replace("__SCRIPT__", (src / script).read_text(encoding="utf-8"))
         .replace("__DECK__", (src / "deck.js").read_text(encoding="utf-8"))
         .replace("__LIVE__", (src / "live.js").read_text(encoding="utf-8"))
@@ -257,45 +328,49 @@ def render(template, script, banks):
     )
 
 
-def build(bank, folder, pdf=False):
+def course_files(folder):
+    return [
+        f
+        for f in folder.iterdir()
+        if f.is_file()
+        and f.suffix.lower() == ".md"
+        and not f.name.startswith(".")
+        and f.stem.casefold() not in ("readme", "инструкция")
+    ]
+
+
+def build(bank, folder):
     source, folder = Path(bank).resolve(), Path(folder).resolve()
     if source.is_dir():
-        files = sorted(
-            [
-                *source.glob("*/questions.md"),
-                *(
-                    f
-                    for f in source.glob("*.md")
-                    if f.is_file()
-                    and not f.name.startswith(".")
-                    and f.stem.casefold() not in ("readme", "инструкция")
-                ),
-            ]
-        )
+        files = sorted(course_files(source))
         if not files:
             raise ValueError(
-                "Нет курсов. Добавьте файл .md или выполните ./quiz new Физика"
+                "В папке нет викторин. Скопируйте simple.md или categories.md из examples."
             )
-        if files == [source / "questions.md"]:
-            source = files[0]
     else:
         if source.suffix.lower() != ".md":
             raise ValueError("Укажите файл Markdown (.md) или папку курса")
         files = [source]
     if folder.is_relative_to(ROOT):
-        demo = ROOT / "example"
-        allowed = {demo / name / "questions.md" for name in ("quiz", "astronomy")}
+        demo = ROOT / "examples"
+        allowed = {demo / "simple.md", demo / "categories.md"}
+        expected = ROOT / "demo"
+        if source in allowed:
+            expected /= source.stem
         if (
-            folder != ROOT / "demo"
-            or source != demo
-            or set(files) != allowed
+            folder != expected
+            or not set(files) <= allowed
             or any(p.resolve() != p for p in files)
         ):
-            raise ValueError("Собирайте курсы за пределами репозитория.")
+            raise ValueError("Храните личные курсы за пределами проекта.")
     public, private, labels = [], [], set()
     for path in files:
         try:
             course, cards = load_course(path)
+            course["math"] = formulas(course["questions"].values())
+            answers = formulas(
+                card[key] for card in cards.values() for key in ("a", "s")
+            )
         except ValueError as e:
             raise ValueError(f"{path.parent.name}/{path.name} — {e}") from e
         label = (course["title"] + " " + course["year"]).strip()
@@ -303,8 +378,8 @@ def build(bank, folder, pdf=False):
             raise ValueError(f"Повтор названия «{label}». Уточните название или год.")
         labels.add(label.casefold())
         public.append(course)
-        private.append(dict(course, cards=cards))
-        del private[-1]["questions"], private[-1]["images"]
+        host = {k: v for k, v in course.items() if k not in ("questions", "images")}
+        private.append(dict(host, cards=cards, math=course["math"] | answers))
     board = render("board.html", "app.js", public)
     phone = render("phone.html", "phone.js", private)
     folder.mkdir(exist_ok=True, parents=True)
@@ -312,99 +387,16 @@ def build(bank, folder, pdf=False):
         stage = Path(tmp)
         (stage / "board.html").write_text(board, encoding="utf-8")
         (stage / "host.html").write_text(phone, encoding="utf-8")
-        if pdf:
-            from src.mobile import create_pdf
-
-            create_pdf(stage / "host.pdf", private)
-        elif (folder / "host.pdf").exists():
-            old = folder / "host.pdf"
-            archived = folder / (
-                "host-previous-" + str(old.stat().st_mtime_ns) + ".pdf"
-            )
-            if archived.exists():
-                raise ValueError("Перенесите прежний PDF в архив перед сборкой")
-            old.rename(archived)
-            print("Прошлый PDF перенесён в", archived)
         for item in stage.iterdir():
             item.replace(folder / item.name)
     print(
-        f"Курсов {len(public)} · Вопросов {sum(len(c['questions']) for c in public)} · {'HTML + PDF' if pdf else 'HTML'}\n{folder}",
+        f"Курсов {len(public)} · Вопросов {sum(len(c['questions']) for c in public)} · HTML\n{folder}",
         flush=True,
     )
+    for course in public:
+        if any(level["bonus"] for level in course["levels"]):
+            label = (course["title"] + " " + course["year"]).strip()
+            print(
+                f'{label} · Шанс бонуса до исчерпания лимита {course["bonusChance"] * 100:g}%'
+            )
     return public if source.is_dir() else public[0]
-
-
-def init_course(directory):
-    directory = directory.resolve()
-    if directory.is_relative_to(ROOT):
-        raise ValueError("Создайте курс за пределами репозитория.")
-    if directory.exists():
-        raise ValueError("Курс уже существует. Выберите другое имя.")
-    if directory.suffix.lower() == ".md":
-        bank, title = directory, directory.stem
-        bank.parent.mkdir(parents=True, exist_ok=True)
-    else:
-        directory.mkdir(parents=True, mode=0o700)
-        bank, title = directory / "questions.md", directory.name
-        (directory / ".gitignore").write_text("*\n", encoding="utf-8")
-    with bank.open("x", encoding="utf-8") as stream:
-        stream.write(
-            f"""---
-Порог: 300
-100: 60 с
-200: 90 с, 1 бонус
----
-
-# {title}
-
-## Первая тема
-
-### 100
-
-- Первый вопрос?
-  > Краткий ответ.
-
-### 200
-
-- Второй вопрос?
-  > Ответ с пояснением.
-  > *Лекция 1, слайд 5*
-"""
-        )
-
-
-def main():
-    cli = argparse.ArgumentParser(
-        description="Сборка автономной викторины и справочника ведущего"
-    )
-    cli.add_argument(
-        "course",
-        nargs="?",
-        type=Path,
-        help="Каталог курсов, один курс или файл Markdown. Без аргументов — демо.",
-    )
-    cli.add_argument(
-        "--init", action="store_true", help="Создать новый курс по шаблону"
-    )
-    cli.add_argument("--output", type=Path, help="Папка для готовых файлов")
-    cli.add_argument(
-        "--pdf", action="store_true", help="Также создать PDF для телефона (ReportLab)"
-    )
-    args = cli.parse_args()
-    try:
-        if args.init:
-            if not args.course:
-                cli.error("После --init укажите имя нового файла .md")
-            init_course(args.course)
-        source = args.course or ROOT / "example"
-        parent = source if source.is_dir() else source.parent
-        output = args.output or (parent / "output" if args.course else ROOT / "demo")
-        build(source, output, pdf=args.pdf)
-    except ImportError as e:
-        cli.error(f"Для PDF нужен reportlab, для формул — matplotlib. {e}")
-    except (ValueError, OSError, RuntimeError) as e:
-        cli.error(str(e))
-
-
-if __name__ == "__main__":
-    main()

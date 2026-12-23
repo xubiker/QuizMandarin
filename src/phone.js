@@ -1,6 +1,31 @@
 const $ = selector => document.querySelector(selector);
 const main = $('main'), nav = $('nav'), search = $('#search'), game = $('#game');
-let bank, groups, recent, current, linked = false;
+let bank, groups, recent, current;
+const sizes = [17, 20, 23];
+let size;
+try { size = Number(localStorage.getItem('quiz.reading')); } catch {}
+if (!sizes.includes(size)) size = sizes[0];
+function readingSize() {
+  document.documentElement.style.setProperty('--reading', size + 'px');
+}
+readingSize();
+$('#reading').onclick = () => {
+  size = sizes[(sizes.indexOf(size) + 1) % sizes.length];
+  readingSize();
+  try { localStorage.setItem('quiz.reading', size); } catch {}
+};
+
+let played = new Set();
+function markPlayed(slots) {
+  if (slots.length === played.size && slots.every(slot => played.has(slot))) return;
+  played = new Set(slots);
+  main.querySelectorAll('[data-slot]').forEach(markNumber);
+}
+function markNumber(node) {
+  const used = played.has(node.dataset.slot);
+  node.classList.toggle('played', used);
+  node.setAttribute('aria-label', node.textContent + (used ? ' · сыгран' : ''));
+}
 function add(tag, text, parent = main, cls = '') {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -17,6 +42,8 @@ function screen(title = '') {
   main.replaceChildren();
   nav.replaceChildren();
   current = null;
+  search.hidden = false;
+  $('#sounds').hidden = true;
   $('#onBoard').hidden = !$('#onBoard').onclick;
   if (title) add('h1', title);
   window.scrollTo(0, 0);
@@ -31,8 +58,7 @@ function openCourse(course, n) {
   document.title = label(course) + ' · QuizMandarin · Ведущий';
   document.documentElement.classList.toggle('festive', course.festive);
   $('header').hidden = search.hidden = false;
-  $('#course').textContent = label(course) + (BANKS.length > 1 ? ' ▾' : '');
-  $('#course').disabled = BANKS.length === 1 || linked;
+  $('#course').selectedIndex = BANKS.indexOf(course);
   try { n ??= localStorage.getItem('game.' + bank.version); } catch {}
   game.value = n || 1;
   setGame();
@@ -46,19 +72,23 @@ function setGame() {
   topics();
 }
 function topics() {
+  if (bank.flat && groups.length === 1) return numbers(groups[0]);
   search.value = '';
   screen();
   for (const [k, name] of bank.categories.entries()) {
     const row = add('section', '');
-    const title = add('h3', '', row);
-    add('span', String(bank.numbers[k]).padStart(2, '0'), title);
-    title.append(name);
+    if (!bank.flat) {
+      const title = add('h3', '', row);
+      add('span', String(bank.numbers[k]).padStart(2, '0'), title);
+      title.append(name);
+    }
     const prices = add('div','',row,'prices');
     bank.levels.forEach((level,l) => {
       const g = groups[k * bank.levels.length + l];
-      const b = button(level.points, () => numbers(g), prices,'tone' + (l%5));
+      const b = button('', () => numbers(g), prices,'tone' + (l%5));
+      b.innerHTML = currency(level.points);
       b.disabled = !g.ids.length;
-      b.setAttribute('aria-label', name + ' · ' + level.points + ' б.');
+      b.setAttribute('aria-label', name + ' · ' + level.points + ' 🍊');
     });
   }
   if (recent.length) {
@@ -67,35 +97,38 @@ function topics() {
     recent.forEach(({g,pos}) => button(ticketCode(bank,g,pos),()=>show(g,pos),row,'tone'+g.l%5));
   }
 }
-function back(g) {
-  button('‹ Темы', topics, nav, '');
-  if (g) button('К номерам', () => numbers(g), nav, '');
+function back() {
+  button(bank.flat && groups.length > 1 ? '‹ Баллы' : '‹ Темы', topics, nav, '');
 }
 function numbers(g) {
   search.value = '';
-  screen(bank.categories[g.k]);
-  back();
-  add('p', bank.levels[g.l].points + ' б. · Номер на табло', main, 'hint');
+  screen(bank.flat ? '' : bank.categories[g.k]);
+  if (!bank.flat || groups.length > 1) back();
+  add('p', '', main, 'hint').innerHTML = currency(bank.levels[g.l].points) + ' · Номер на табло';
   const grid = add('div', '', main, 'grid');
-  g.ids.forEach((id, pos) => button(pos + 1, () => show(g, pos), grid, 'tone'+g.l%5));
+  const j = groups.indexOf(g);
+  g.ids.forEach((_, pos) => {
+    const node = button(pos + 1, () => show(g, pos), grid, 'tone'+g.l%5);
+    node.dataset.slot = j + ':' + pos;
+    markNumber(node);
+  });
 }
 function show(g, pos, bonus = false) {
   search.value = '';
   screen();
   current = {g,pos};
   recent = [current, ...recent.filter(r => r.g !== g || r.pos !== pos)].slice(0,5);
-  back(g);
+  search.hidden = true;
+  button('‹ Вопросы', () => numbers(g), nav, '');
   const card = bank.cards[g.ids[pos]], points = bank.levels[g.l].points;
-  const info = add('p', bank.categories[g.k] + ' · ' + points + ' б. · ', main, 'hint');
-  add('b', '№ ' + (pos + 1) + ' (' + ticketCode(bank,g,pos) + ')', info);
+  add('b', '', nav).innerHTML = currency(points);
+  add('span', '№ ' + ticketCode(bank, g, pos), nav);
   if (bonus) {
     add('h2','Счастливый билет!');
-    add('div','+' + points + ' б. без ответа. Вопрос остаётся на табло.',main,'answer');
+    add('div','',main,'answer').innerHTML = currency('+' + points) + ' без ответа. Вопрос остаётся на табло.';
     return;
   }
-  if (!linked && g.bonus?.includes(pos))
-    add('p','Если на табло бонус, начислите его без ответа. Ниже вопрос для повторного выбора.',main,'hint');
-  richText(add('h2',''),card.q);
+  richText(add('h2',''),card.q,bank.math);
   if (card.image) {
     const img = add('img','');
     img.src = card.image.url;
@@ -103,8 +136,8 @@ function show(g, pos, bonus = false) {
   }
   const box = add('div', '', main, 'answer');
   add('strong','ОТВЕТ',box);
-  richText(add('div','',box),card.a);
-  if (card.s) richText(add('small',''),card.s);
+  richText(add('div','',box),card.a,bank.math);
+  if (card.s) richText(add('small',''),card.s,bank.math);
 }
 function find() {
   const q = search.value.trim().toLowerCase().replaceAll(',', '.');
@@ -112,22 +145,25 @@ function find() {
   screen();
   back();
   const matches = [];
+  const short = bank.flat && groups.length === 1 && /^\d+$/.test(q);
   const exact = /^\d+\.\d+\.\d+$/.test(q);
   for (const g of groups) g.ids.forEach((id, pos) => {
     const code = ticketCode(bank,g,pos), card = bank.cards[id];
-    if (exact ? code === q : code.replaceAll('.','').startsWith(q) || code.startsWith(q) ||
-        [card.q,card.a,card.s].some(s => s.toLowerCase().includes(q))) {
-      matches.push({g,pos,card,code});
-    }
+    const found = short ? pos + 1 === Number(q) : code === q;
+    const partial = !short && !exact && (
+      code.replaceAll('.', '').startsWith(q) || code.startsWith(q) ||
+      [card.q, card.a, card.s].some(s => s.toLowerCase().includes(q))
+    );
+    if (found || partial) matches.push({g, pos, card, code});
   });
   if (!matches.length) add('p','Ничего не найдено');
-  if (matches.length === 1) {
+  if (exact && matches.length === 1 && 10 * (matches[0].pos + 1) > matches[0].g.ids.length) {
     const value = search.value;
     show(matches[0].g,matches[0].pos);
     search.value = value;
   } else {
     for (const {g,pos,card,code} of matches)
-      button(code+' · '+card.q, () => show(g,pos));
+      richText(button('', () => show(g,pos)), code+' · '+card.q, bank.math);
   }
 }
 let start;
@@ -139,7 +175,11 @@ main.ontouchend = e => {
   const {g,pos} = current, next = pos - Math.sign(dx);
   if (next>=0 && next<g.ids.length) show(g,next);
 };
-$('#course').onclick = courses;
+const picker = $('#course');
+for (const course of BANKS)
+  picker.add(new Option([course.year, course.title].filter(Boolean).join(' · '), course.version));
+picker.disabled = BANKS.length === 1;
+picker.onchange = () => openCourse(BANKS[picker.selectedIndex]);
 game.onchange = setGame;
 $('#nextGame').onclick = () => { game.stepUp(); setGame(); };
 game.onfocus = () => game.select();

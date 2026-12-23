@@ -1,6 +1,5 @@
-"""Optional LAN relay. Run on a private network before sharing the board."""
+"""Local quiz server. Run on a private network before sharing the board."""
 
-import argparse
 import ipaddress
 import json
 import secrets
@@ -11,7 +10,7 @@ import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from qrcode import QRCode
 
 
 def address():
@@ -28,22 +27,9 @@ def address():
 
 
 def qr(url):
-    try:
-        from reportlab.graphics.barcode.qrencoder import QRCode
-    except ImportError:
-        return
-    q = QRCode(None, 1)
-    q.addData(url)
-    q.make()
-    n = q.getModuleCount()
-
-    def white(x, y):
-        return not (0 <= x < n and 0 <= y < n and q.isDark(y, x))
-
-    for y in range(-4, n + 4, 2):
-        print(
-            "".join(" ▀▄█"[white(x, y) + 2 * white(x, y + 1)] for x in range(-4, n + 4))
-        )
+    code = QRCode()
+    code.add_data(url)
+    code.print_ascii(tty=sys.stdout.isatty(), invert=True)
 
 
 class Relay:
@@ -51,6 +37,8 @@ class Relay:
         self.lock = threading.Lock()
         self.state = {}
         self.updated = 0
+        self.phone_seen = None
+        self.pending_sound = None
 
     def exchange(self, role, data):
         with self.lock:
@@ -58,14 +46,49 @@ class Relay:
             if role == "board":
                 self.state = {
                     key: data[key]
-                    for key in ("version", "game", "slot", "bonus")
+                    for key in (
+                        "version",
+                        "game",
+                        "slot",
+                        "bonus",
+                        "used",
+                        "seconds",
+                        "paused",
+                        "review",
+                        "audio",
+                        "ticket",
+                    )
                     if key in data
                 }
+                reply = {}
+                if self.phone_seen is not None:
+                    reply["phone"] = now - self.phone_seen < 4
+                if self.pending_sound:
+                    ticket, sound, sent = self.pending_sound
+                    self.pending_sound = None
+                    if ticket == self.state.get("ticket"):
+                        del self.state["ticket"]
+                        if now - sent < 1:
+                            reply["sound"] = sound
                 self.updated = now
-                return {}
+                return reply
+            self.phone_seen = now
+            if "sound" in data:
+                ticket = self.state.get("ticket")
+                accepted = bool(
+                    ticket
+                    and data.get("ticket") == ticket
+                    and data["sound"] in ("yes", "no")
+                    and now - self.updated < 1
+                    and not self.pending_sound
+                )
+                if accepted:
+                    self.pending_sound = (ticket, data["sound"], now)
+                    del self.state["ticket"]
+                return {"accepted": accepted}
             if now - self.updated > 4:
                 return {}
-            return self.state
+            return self.state.copy()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -111,26 +134,23 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(json.dumps(message).encode(), "application/json")
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(
-        description="Связь табло и телефона по локальной сети"
-    )
-    parser.add_argument("folder", type=Path, default=Path("output"), nargs="?")
-    parser.add_argument("--ip", help="Локальный IPv4 ноутбука")
-    parser.add_argument("--port", type=int, default=8765)
-    args = parser.parse_args(argv)
-    ip = ipaddress.IPv4Address(args.ip or address())
-    if not ip.is_private or ip.is_loopback or ip.is_unspecified:
-        parser.error("Задайте адрес ноутбука в локальной сети через --ip")
+def run(folder):
+    try:
+        ip = ipaddress.IPv4Address(address())
+        if not ip.is_private or ip.is_unspecified:
+            ip = ipaddress.IPv4Address("127.0.0.1")
+    except (OSError, ValueError):
+        ip = ipaddress.IPv4Address("127.0.0.1")
+    bind = "127.0.0.1" if ip.is_loopback else "0.0.0.0"
     pages = {}
     for role, file in [("board", "board.html"), ("phone", "host.html")]:
-        page = (args.folder / file).read_bytes()
+        page = (folder / file).read_bytes()
         if b"data-quiz-role" not in page:
-            parser.error("Пересоберите файлы викторины")
+            raise ValueError("Пересоберите файлы викторины")
         pages[role] = page.replace(
             b'<html lang="ru">', f'<html lang="ru" data-quiz-role="{role}">'.encode(), 1
         )
-    with ThreadingHTTPServer(("0.0.0.0", args.port), Handler) as server:
+    with ThreadingHTTPServer((bind, 8765), Handler) as server:
         server.pages = pages
         server.relay = Relay()
         board, phone = ("/" + secrets.token_urlsafe(20) for _ in range(2))
@@ -138,14 +158,12 @@ def main(argv=None):
         host_url = f"http://{ip}:{server.server_port}{phone}"
         board_url = f"http://127.0.0.1:{server.server_port}{board}"
         print("Только для ведущего. Не показывайте этот код аудитории.")
+        if ip.is_loopback:
+            print(
+                "Нет локальной сети. QR-код и ссылка доступны только на этом компьютере."
+            )
         qr(host_url)
         print("Телефон", host_url, "\nТабло", board_url, "\nОстановка — Ctrl+C")
+        sys.stdout.flush()
         webbrowser.open(board_url)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
-
-
-if __name__ == "__main__":
-    main()
+        server.serve_forever()

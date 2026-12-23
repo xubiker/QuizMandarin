@@ -70,15 +70,15 @@
   --toast-text: #fff;
   --on-primary: #fff;
   --on-tone: #fff;
-  --tone0: #00665b;
+  --tone0: #004e45;
   --fill0: #cef1e9;
-  --tone1: #5542a4;
+  --tone1: #45328e;
   --fill1: #e5e0ff;
-  --tone2: #8c4609;
+  --tone2: #733803;
   --fill2: #ffe5c5;
-  --tone3: #205c9e;
+  --tone3: #16477f;
   --fill3: #d6eaff;
-  --tone4: #932e5d;
+  --tone4: #76204a;
   --fill4: #ffdded;
   --cord: #778cab;
 }
@@ -170,7 +170,6 @@ header,
 .toolbar,
 footer,
 .tags,
-.scorer,
 .soundbar,
 .topline {
   display: flex;
@@ -327,7 +326,8 @@ header {
   flex-wrap: wrap;
 }
 .player {
-  flex: 1 1 148px;
+  container-type: inline-size;
+  flex: 1 1 var(--player-width,148px);
   background: var(--player);
   min-width: 0;
   display: flex;
@@ -337,11 +337,26 @@ header {
   overflow: hidden;
   text-align: left;
 }
-.player span:first-child {
+.player .topline span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: clamp(14px, 1.22vw, 23px);
+}
+.scoreline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.trend {
+  flex: 1;
+  min-width: 0;
+  max-width: 160px;
+  height: clamp(15px, 1.2vw, 24px);
+  overflow: visible;
+  color: var(--accent);
+  pointer-events: none;
 }
 .player b {
   font-size: clamp(21px, 1.84vw, 37px);
@@ -419,6 +434,7 @@ footer {
   font-size: 1.23em;
 }
 .tags .code {
+  white-space:nowrap;
   padding: 5px 14px;
   border-radius: 10px;
   background: var(--tile);
@@ -468,6 +484,12 @@ footer {
 .track div {
   height: 100%;
   background: var(--t);
+}
+.clockrow.warning { --t:#ffad47 }
+[data-theme="light"] .clockrow.warning { --t:#b85200 }
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes pulse { 50% { opacity:.64; transform:scale(1.04) } }
+  .clockrow.pulse #clock { animation:pulse 1s ease-in-out infinite }
 }
 .clockrow.ending {
   --t: var(--urgent);
@@ -530,24 +552,34 @@ input[type="checkbox"] {
   margin-top: 20px;
   flex-wrap: wrap;
 }
-.scorer {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+#dialog:has(#pointsForm) {
+  position:fixed; inset:auto; margin:0; width:min(324px,94vw); padding:10px 14px;
+  border-radius:16px; box-shadow:0 6px 32px #0005;
 }
-.scorer button {
-  font-size: 21px;
+#dialog:has(#pointsForm)::backdrop { background:transparent; backdrop-filter:none }
+#dialog:has(#pointsForm) h2 { font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#dialog:has(#pointsForm) #dismiss { padding:5px }
+.scorer { display:grid; grid-template-columns:repeat(auto-fit,minmax(82px,1fr)); gap:6px; margin-block:7px }
+.scorer button { font-size:16px; padding:9px 2px; min-width:0 }
+.scorer .price { box-shadow:inset 0 0 0 2px currentColor }
+#pointsForm { display:flex; gap:8px; margin-top:8px }
+#otherScore { width:100%; padding:6px; background:transparent; color:var(--muted); font-size:15px }
+#otherScore:hover { background:var(--button) }
+#pointsForm input { min-width:0; padding:8px; margin:0; font-size:17px }
+#pointsForm button { font-size:15px }
+#next { white-space:nowrap; font-size:15px; color:var(--muted); font-variant-numeric:tabular-nums }
+.scoreChange {
+  position:fixed; z-index:12; pointer-events:none; transform:translate(-50%,-110%);
+  padding:4px 12px; font-size:clamp(17px,1.4vw,26px); font-weight:700; border-radius:10px;
+  box-shadow:0 4px 12px #0002;
 }
-.scorer button:first-child:nth-last-child(2) {
-  grid-column: span 2;
-}
-#custom {
-  font-size: 30px;
-  font-weight: bold;
-}
-#next {
-  font-size: 21px;
-  color: var(--lime);
+@media (prefers-reduced-motion:no-preference) {
+  .scoreChange { animation:rise 1.1s ease-out both }
+  @keyframes rise {
+    from { opacity:0; transform:translate(-50%,-60%) }
+    20%,70% { opacity:1 }
+    to { opacity:0; transform:translate(-50%,-165%) }
+  }
 }
 #alert {
   position: fixed;
@@ -615,10 +647,7 @@ summary {
   stroke: none;
   fill: none;
 }
-.mandarins { display:none; width:auto; height:clamp(34px,5.6vh,54px); stroke:none }
-@media (min-width:901px) {
-  .festive .mandarins { display:block }
-}
+#root:has(#card:not([hidden])) .garland { opacity:.38 }
 .garland .bulb { filter:drop-shadow(0 1px 4px currentColor) }
 @media (prefers-reduced-motion:no-preference) {
   .festive .bulb { animation:glimmer 3.8s ease-in-out infinite }
@@ -670,9 +699,6 @@ summary {
   #matrix {
     grid-template-columns: minmax(165px, 0.95fr) repeat(var(--n), minmax(0, 1fr));
   }
-  .player {
-    flex-basis: 125px;
-  }
   .soundbar {
     gap: 5px;
   }
@@ -688,9 +714,6 @@ summary {
     --g: 12px;
   }
   #counter,
-  #goal span {
-    display: none;
-  }
   .toolbar button {
     padding: 9px;
   }
@@ -733,9 +756,6 @@ summary {
   }
   .tags .grow {
     display: none;
-  }
-  .player {
-    flex-basis: 100px;
   }
   #players {
     gap: 6px;
@@ -948,32 +968,57 @@ summary {
 .category.focused, .category.focused .num { color:var(--lime) }
 .heading.focused { box-shadow:inset 0 -3px var(--t) }
 .tiles.focused .tile:enabled { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--t) 50%,transparent) }
-.tile.dice { font-size:clamp(12px,.97vw,19px); gap:5px; grid-column:-2; grid-row:1/-1; flex-direction:column; min-width:0 }
-.tile.dice svg { width:1.32em; height:1.32em }
+.tile.dice { font-size:clamp(12px,.97vw,19px); grid-column:-2; grid-row:1/-1; min-width:0 }
+.tile.dice svg { width:1.55em; height:1.55em }
 .tiles.done { display:flex; justify-content:center; color:var(--muted); gap:6px; align-items:center; font-size:.88em }
-.player[data-active="true"] { box-shadow:inset 0 0 0 2px var(--lime); background:color-mix(in srgb,var(--lime) 7%,var(--player)) }
+.player[data-active="true"] { box-shadow:inset 0 0 0 2px var(--lime), 0 0 12px color-mix(in srgb,var(--lime) 24%,transparent); background:color-mix(in srgb,var(--lime) 14%,var(--player)) }
 #players button { border-radius:12px }
-#reference { font-size:.74em; font-weight:450 }
-#price { font-size:clamp(28px,2.55vw,50px) }
+#price { display:inline-flex; align-items:center; gap:.15em; font-size:clamp(28px,2.55vw,50px) }
+.coin { width:.84em; height:.84em; vertical-align:-.05em; margin-left:.15em; stroke:none }
+#price .coin { margin-left:0 }
+.scoreline .coin { width:.7em; height:.7em; margin-left:-.4em }
+@container (max-width:175px) { .scoreline .coin { display:none } }
+.festive .lucky { position:relative }
+.festive .lucky .coin { filter:hue-rotate(17deg) brightness(1.22) drop-shadow(0 3px 12px #ffb90088) }
+.festive .lucky::before, .festive .lucky::after {
+  content:"✦"; position:absolute; right:-.46em; top:-.15em; color:#ffc536;
+  font-size:.46em; text-shadow:0 0 8px #ffd85c88;
+}
+.festive .lucky::after { left:-.6em; right:auto; top:55%; font-size:.32em }
+@media (prefers-reduced-motion:no-preference) {
+  .festive .lucky { animation:unwrap .65s ease-out }
+  @keyframes unwrap {
+    from { transform:scale(.45) rotate(-24deg); opacity:0 }
+    60% { transform:scale(1.14) rotate(6deg) }
+    to { transform:none; opacity:1 }
+  }
+}
+.lucky .coin { width:1.25em; height:1.25em; margin:0 }
 #questionArea strong { color:var(--t) }
 #questionArea code { color:var(--t); font-size:.88em }
-#questionArea img { max-width:86vw; max-height:30vh; object-fit:contain; background:white; border-radius:12px; padding:8px }
+.formula { max-width:100%; filter:invert(1) }
+.formula.block { display:block; margin:.45em auto }
+[data-theme="light"] .formula { filter:none }
+#questionArea img:not(.formula) { max-width:86vw; max-height:30vh; object-fit:contain; background:white; border-radius:12px; padding:8px }
 #quick { gap:6px }
-#quick:has(#correct:disabled) button:disabled { display:none }
-#quick:has(#correct:disabled) #manual { color:var(--lime) }
 #hint { font-size:.94em; color:var(--muted) }
 @media(max-width:750px) { #hint { display:none } }
 #quick button { padding-inline:clamp(8px,1vw,18px); white-space:nowrap }
 #results { white-space:nowrap }
 #goal:hover { background:var(--button) }
-.summary { display:grid; gap:10px; padding:6px 0 14px; font-size:15px }
-.summary > div { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+.summary { display:grid; gap:0; padding:2px 0 10px; font-size:15px }
+.summary > div { display:flex; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
 .summary b { margin-left:auto; white-space:nowrap }
 .summary span { color:var(--muted); white-space:nowrap; font-size:.9em }
 .summary .passed { color:var(--lime) }
-#dialog:has(.summary) { width:min(610px,94vw) }
+#dialog:has(.summary) { width:min(610px,94vw); padding:20px }
+#dialog .totals { margin:8px 0; line-height:1.6 }
+.totals strong { color:var(--lime); display:block }
+.totals svg { width:1em; height:1em }
+#dialog:has(.summary) .actions { margin-top:12px }
+.tile.used.last { color:var(--t); box-shadow:inset 0 0 0 1px var(--t); opacity:.72 }
 @media (prefers-reduced-motion:no-preference) {
-  @keyframes leave { from { background:var(--t); color:var(--on-tone) } to { background:transparent; color:transparent } }
+  @keyframes leave { from { background:var(--t); color:var(--on-tone) } to { background:transparent; color:var(--t) } }
   .tile.last { animation:leave .62s ease-out both }
   @keyframes return { from { opacity:.55 } to { opacity:1 } }
   #questionArea { animation:return .18s ease-out }
@@ -993,26 +1038,87 @@ summary {
 @media(max-width:850px) {
   footer { flex-wrap:wrap }
   #quick { flex-wrap:wrap }
-  #reference { font-size:12px }
 }
 @media(max-width:750px) {
   #matrix { grid-template-rows:auto; gap:0 6px }
   #menu { font-size:0; padding:8px }
   #menu svg { width:20px; height:20px }
   #game, #elapsed { font-size:12px }
-  .tile.dice { font-size:12px; grid-row:auto; grid-column:1/-1; flex-direction:row }
+  .tile.dice { font-size:12px; grid-row:auto; grid-column:1/-1; }
   #price { font-size:22px }
 }
 #players .pick { padding:clamp(7px,1vh,14px) 4px clamp(7px,1vh,14px) 14px; min-width:0; flex:1;
   flex-direction:column; align-items:start; background:transparent; gap:4px }
 #players .pick .topline { max-width:100%; gap:5px }
-#players .adjust { align-self:center; background:transparent; color:var(--muted); padding:6px; min-width:39px; min-height:42px; font-size:20px }
-#players .adjust:hover { background:var(--button); color:var(--ink) }
+#players .adjust { align-self:center; background:transparent; padding:6px; min-width:39px; min-height:42px; font-size:14px; color:var(--muted) }
+@container (max-width: 175px) {
+  #players .adjust { position:absolute; right:0; top:0; min-width:32px; min-height:30px; padding:2px }
+  #players .pick { padding-inline:9px }
+  #players .pick .topline { max-width:calc(100% - 22px) }
+  .scoreline { gap:6px }
+  .player b { font-size:clamp(17px,14cqw,23px) }
+}
+#players .adjust:is(:hover,:focus-visible) { background:var(--button); color:var(--ink) }
 #players .pick:focus-visible,#players .adjust:focus-visible { outline-offset:-4px }
-#players .player[data-active=true] .topline::before { content:""; border-radius:50%; flex:none; width:8px; height:8px; background:var(--lime) }
+#players .topline svg { color:var(--lime); width:1em; height:1em }
+#connection { color:var(--muted); display:flex }
+#connection[data-link=up] { color:var(--yes) }
+#connection[data-link=lost] { color:var(--tone2) }
+#dialog:has(#reviewCard) { width:min(1000px,94vw) }
+#reviewCard { text-align:center; margin:5vh auto }
+#reviewCard h2 { font-size:clamp(22px,3vw,52px); line-height:1.25 }
+#reviewCard img:not(.formula) { max-width:100%; max-height:30vh; background:white }
+.summary strong svg { color:var(--lime) }
+.standings > div { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 95px 85px }
+.standings .trend { width:100%; height:22px }
+.standings span { text-align:right }
+@media(max-width:560px) {
+  .standings > div { grid-template-columns:minmax(0,1fr) auto auto }
+  .standings .trend { grid-row:2; grid-column:1/-1; max-width:none }
+  .standings i { display:none }
+}
 #players i { pointer-events:none }
 #players .topline span { min-width:0 }
 #players .pick:hover { background:color-mix(in srgb,var(--ink) 4%,transparent) }
+#players .won .pick:disabled { opacity:1; cursor:default; color:var(--lime); background:transparent }
+#victory {
+  position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:7;
+}
+#confetti i { position:absolute; top:72%; width:8px; height:15px; border-radius:2px }
+#confetti .star, #confetti .flake { width:18px; height:18px }
+#confetti .star {
+  background:#ffcf49;
+  clip-path:polygon(50% 0,62% 36%,100% 50%,62% 64%,50% 100%,38% 64%,0 50%,38% 36%);
+}
+#confetti .flake svg { width:100%; height:100%; color:#83d0ff; stroke-width:2.5 }
+#victory .banner {
+  position:absolute; left:50%; top:10%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:.65em; padding:.65em 1.15em;
+  font-size:clamp(17px,2.2vw,36px); font-weight:750; width:max-content; max-width:90%;
+  color:#ffe4a0; background:#25203a; border:1px solid #f9c764;
+  border-radius:18px; box-shadow:0 8px 30px #0003; overflow-wrap:anywhere;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #victory .banner { animation:salute 6s ease both }
+  @keyframes salute {
+    0%,100% { opacity:0; translate:0 -14px }
+    6%,80% { opacity:1; translate:0 0 }
+  }
+}
+#matrix.flat {
+  grid-template-columns:repeat(var(--n), minmax(100px,1fr));
+  grid-template-rows:auto minmax(100px,1fr);
+  flex:0 0 auto;
+  margin:auto 0;
+}
+#matrix.flat .category, #matrix.flat .heading:first-child { display:none }
+#matrix.flat .heading { min-height:48px }
+#matrix.flat .tile { min-height:clamp(56px,11vh,112px); font-size:clamp(18px,2.4vw,40px) }
+#matrix.flat .dice { font-size:18px }
+@media (max-width:750px) {
+  #matrix.flat .tiles { grid-template-columns:repeat(auto-fit,minmax(64px,1fr)) }
+  #matrix.flat .tile { min-height:48px }
+}
 </style></head>
 <body>
 <div id="snowfall" aria-hidden="true" hidden></div>
@@ -1046,31 +1152,16 @@ summary {
         <rect width="100%" height="42" fill="url(#lights)" />
       </svg>
     </div>
-    <svg class="mandarins" viewBox="0 0 80 54" aria-hidden="true">
-      <defs>
-        <radialGradient id="peel" cx=".32" cy=".28" r=".78">
-          <stop stop-color="#ffda74"/><stop offset=".55" stop-color="#ff9922"/>
-          <stop offset="1" stop-color="#e45a09"/>
-        </radialGradient>
-        <g id="fruit">
-          <path fill="url(#peel)" d="M0 1C-25-5-26 32 0 32S24-5 0 1"/>
-          <path fill="#238453" d="M0 3Q-5-12-22-8Q-15 5 0 3"/>
-          <path fill="#70bf63" d="M0 3Q-9-6-22-8Q-15 5 0 3"/>
-          <path fill="#ffe294" d="M-13 9Q-10 5-7 7Q-13 13-13 9"/>
-          <circle cx="9" cy="22" r="1" fill="#cd570b"/>
-          <circle cx="12" cy="18" r=".8" fill="#cd570b"/>
-        </g>
-      </defs>
-      <use href="#fruit" transform="translate(52 14) rotate(-10) scale(-1.04 1.04)"/>
-      <use href="#fruit" transform="translate(27 22) rotate(10) scale(.9)"/>
-    </svg>
     <div id="counter"></div>
     <div class="toolbar">
+      <span id="connection" role="img" data-icon="phone" hidden></span>
       <button class="bare" id="fs" data-icon="expand" title="Во весь экран" aria-label="Во весь экран"></button>
       <button id="menu" data-icon="settings" aria-label="Меню" aria-expanded="false" aria-controls="panel">Меню</button>
     </div>
     <aside id="panel" hidden>
       <button id="setup" data-icon="players">Игроки</button>
+      <button id="breakGame" data-icon="pause" hidden>Перерыв</button>
+      <button id="review" data-icon="restart" hidden>Повторить вопрос</button>
       <button id="log" data-icon="history">История</button>
       <button id="rulesMenu" data-icon="settings">Настройки</button>
       <button id="courses" data-icon="flag">Выбрать курс</button>
@@ -1087,15 +1178,15 @@ summary {
     <div class="tags">
       <div class="code" id="qid"></div>
       <div id="cat"></div>
-      <small id="reference"></small>
       <div class="grow"></div>
       <strong id="price"></strong>
     </div>
     <div id="questionArea"></div>
     <div class="flex clockrow" id="clockrow">
       <div class="flex" id="timers">
-        <span id="clock"></span><button id="pause" title="Пауза или пуск"></button
-        ><button class="bare" id="restart" data-icon="restart" title="Начать отсчёт заново"></button>
+        <span id="clock"></span>
+        <button class="bare" id="startTimer" data-icon="play" title="Запустить таймер" hidden></button>
+        <button class="bare" id="restart" data-icon="restart" title="Начать отсчёт заново"></button>
       </div>
       <div class="track" id="track"><div id="run"></div></div>
       <div class="grow" id="spacer" hidden></div>
@@ -1104,21 +1195,23 @@ summary {
   </section>
   <div id="players"></div>
   <footer>
-    <div id="quick" class="flex" hidden>
-      <button class="yes" id="correct"></button>
-      <button class="win" id="half"></button>
-      <button class="no" id="wrong">Неверно</button>
-      <button id="manual" title="Изменить баллы">±</button>
+    <div id="quick" class="soundbar" role="group" aria-label="Звуки" hidden>
+      <button class="yes" data-sound="yes" data-icon="check" aria-keyshortcuts="Y" title="Верно · Y (Н)">Верно</button>
+      <button class="no" data-sound="no" data-icon="x" aria-keyshortcuts="N" title="Неверно · N (Т)">Неверно</button>
     </div>
     <span id="hint" hidden></span>
     <button id="mute" class="bare" data-icon="volume" title="Выключить звук"></button>
     <div class="grow"></div>
     <button id="results" class="bare" data-icon="cup">Итоги</button>
     <button id="goal" title="Настройки игры" aria-label="Настройки игры"></button
-    ><button id="undo" class="bare" title="Отменить последнее действие" data-icon="undo">
+    ><button id="undo" class="bare" hidden aria-keyshortcuts="Control+z Meta+z" data-icon="undo">
       <span class="wide">Отменить</span>
     </button>
   </footer>
+</div>
+<div id="victory" hidden>
+  <div id="confetti" aria-hidden="true"></div>
+  <div class="banner" role="status"><span data-icon="cup"></span><span id="winner"></span></div>
 </div>
 <dialog id="dialog"></dialog>
 <div id="alert" hidden role="status"></div>

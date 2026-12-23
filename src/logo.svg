@@ -5,6 +5,14 @@
       <stop offset=".6" stop-color="#ff8c12"/>
       <stop offset="1" stop-color="#f0540c"/>
     </radialGradient>
+    <g id="fruit">
+      <path fill="url(#citrus)" d="M0 1C-25-5-26 32 0 32S24-5 0 1"/>
+      <path fill="#238453" d="M0 3Q-5-12-22-8Q-15 5 0 3"/>
+      <path fill="#70bf63" d="M0 3Q-9-6-22-8Q-15 5 0 3"/>
+      <path fill="#ffe294" d="M-13 9Q-10 5-7 7Q-13 13-13 9"/>
+      <circle cx="9" cy="22" r="1" fill="#cd570b"/>
+      <circle cx="12" cy="18" r=".8" fill="#cd570b"/>
+    </g>
   </defs>
   <path fill="url(#citrus)" d="M47 23C25 17 7 32 7 55c0 22 17 37 41 37s41-15 41-37C89 32 70 17 47 23Z"/>
   <path fill="#fff6c5" d="M18 43q3-12 14-12c4 1 0 4-4 7s-10 12-10 5Z" opacity=".68"/>

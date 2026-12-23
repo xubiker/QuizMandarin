@@ -5,6 +5,9 @@ const esc = (x) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 const paths = {
+  edit: 'M4 16 16.5 3.5a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
+  phone: 'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M11 18h2',
+  mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   settings:
     'M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9M10 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0M12 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
   sun: 'M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
@@ -27,8 +30,6 @@ const paths = {
   play: 'M6 4v16l13-8z',
   flag: 'M5 21V4q3-2 7 0t8 0v10q-4 2-8 0t-7 0',
   dice: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z M8 8h.3M16 16h.3M12 12h.3M8 16h.3M16 8h.3',
-  plus: 'M12 4v16M4 12h16',
-  star: 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z',
 };
 const icon = (n) => '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + paths[n] + '"/></svg>';
 document
@@ -98,7 +99,7 @@ $('festive').onclick = () => {
 };
 appearance();
 const dialog = $('dialog'), sessions = new Map();
-let BANK, key, names, total, lastClosed = null;
+let BANK, key, names, total;
 let state,
   ac,
   master,
@@ -149,9 +150,10 @@ function chooseCourse() {
     button.onclick = () => startCourse(BANKS[button.dataset.course]);
   });
 }
-dialog.oncancel = (e) => { if (!BANK) e.preventDefault(); };
+dialog.oncancel = (e) => { if (!BANK || state?.pausedAt) e.preventDefault(); };
 $('courses').onclick = chooseCourse;
 function startCourse(course) {
+  stopCelebration();
   if (dialog.open) dialog.close();
   BANK = course;
   names = BANK.categories;
@@ -169,19 +171,22 @@ function startCourse(course) {
   $('root').hidden = false;
   $('courses').hidden = BANKS.length === 1;
   render();
-  if (state.ended) summary();
+  if (state.pausedAt) pauseGame();
+  else if (state.ended) summary();
 }
 function remaining(c) {
-  return c.until === null ? c.left : Math.max(0, c.until - Date.now());
+  return c.until === null ? c.left : Math.max(0, c.until - (state.pausedAt ?? Date.now()));
 }
 function drawBoard() {
+  const lastClosed = state.used.at(-1);
   const m = $('matrix'), levels = BANK.levels, used = new Set(state.used);
+  m.classList.toggle('flat', !!BANK.flat);
   m.style.setProperty('--r', names.length);
   m.style.setProperty('--grid-min', 165 + levels.length * 150 + 'px');
   m.style.setProperty('--n', levels.length);
   let html = '<div class="heading">Тема</div>';
   levels.forEach((level, i) => {
-    html += `<div class="heading" data-col="${i}" style="${color(i)}">${level.points}
+    html += `<div class="heading" data-col="${i}" style="${color(i)}"><span>${currency(level.points)}</span>
       <small>${icon('timer')}${state.durations[i]} с</small></div>`;
   });
   names.forEach((name, k) => {
@@ -194,7 +199,7 @@ function drawBoard() {
       const cols = Math.max(1, Math.ceil(n / rows));
       const buttons = g.ids.map((_, p) => {
         const slot = j + ':' + p, taken = used.has(slot);
-        const title = esc(name) + ' · ' + level.points + ' · № ' + (p+1);
+        const title = esc(name) + ' · ' + level.points + ' · № ' + ticketCode(BANK, g, p);
         return `<button data-slot="${slot}" title="${title}" class="tile${taken?' used':''}${lastClosed===slot?' last':''}"
           ${taken?'disabled aria-label="Сыгран"':''}>${p+1}</button>`;
       });
@@ -203,13 +208,15 @@ function drawBoard() {
       html += `<div class="tiles${free?'':' done'}" data-group="${j}" style="${style}">`;
       if (free) html += buttons.join('') +
         `<button class="tile dice" data-random="${j}" aria-label="Случайный билет, осталось ${free}"
-          title="Случайный билет · осталось ${free}">${icon('dice')}<span>${free}</span></button>`;
-      else if (n) html += icon('check') + 'Сыграно';
+          title="Случайный билет · осталось ${free}">${icon('dice')}</button>`;
+      else if (n) {
+        const last = g.ids.findIndex((_, pos) => lastClosed === j + ':' + pos);
+        html += icon('check') + (last < 0 ? 'Сыграно' : 'Сыграно · № ' + ticketCode(BANK, g, last));
+      }
       html += '</div>';
     });
   });
   m.innerHTML = html;
-  lastClosed = null;
 }
 function highlight(event) {
   const cell = event.target.closest('.tiles');
@@ -223,80 +230,151 @@ $('matrix').onpointerover = $('matrix').onfocusin = highlight;
 $('matrix').onpointerleave = $('matrix').onfocusout = () =>
   $('matrix').querySelectorAll('.focused').forEach(el => el.classList.remove('focused'));
 
+// Rewind the same journal as Undo. Each change takes one step on every chart.
+function scoreCharts() {
+  const changes = state.history.filter(a => a.type === 'score' || (a.type === 'close' && a.result));
+  if (!changes.length) return [];
+  const scores = state.players.map(p => p.score);
+  const points = scores.map(score => [[changes.length, score]]);
+  let peak = Math.max(1, ...scores);
+  for (let x = changes.length; x > 0; x--) {
+    const {i, prev} = changes[x - 1];
+    points[i].push([x, scores[i]], [x - 1, prev]);
+    scores[i] = prev;
+    peak = Math.max(peak, prev);
+  }
+  return points.map((line, i) => {
+    if (line.length === 1) return '';
+    line.push([0, scores[i]]);
+    const path = line.map(([x, y]) => x + ',' + (peak - y)).join(' ');
+    return `<svg class="trend" viewBox="0 0 ${changes.length} ${peak}" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points="${path}" vector-effect="non-scaling-stroke"/>
+    </svg>`;
+  });
+}
+
+function balancePlayers() {
+  const panel = $('players'), count = panel.childElementCount;
+  if (!count || panel.classList.contains('empty')) return;
+  const css = getComputedStyle(panel);
+  const gap = parseFloat(css.columnGap);
+  const width = panel.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+  const min = innerWidth <= 750 ? 105 : innerWidth <= 1040 ? 125 : 148;
+  const capacity = Math.max(1, Math.floor((width + gap) / (min + gap)));
+  const columns = Math.ceil(count / Math.ceil(count / capacity));
+  panel.style.setProperty('--player-width', Math.floor((width + gap) / columns - gap - 1) + 'px');
+}
+window.addEventListener('resize', balancePlayers);
+
 function drawScores() {
-  let p = $('players');
+  if (state.players[state.active]?.score >= state.goal) {
+    // Credit the current answer even after the winner leaves the rotation.
+    if (state.current) state.current.respondent = state.active;
+    state.active = null;
+  }
+  const charts = scoreCharts();
+  const p = $('players');
   p.className = state.players.length ? '' : 'empty';
   p.innerHTML =
     state.players
       .map((s, i) => {
         const done = s.score >= state.goal;
         const selected = state.active === i;
-        return `<div class="player${done?' won':''}" data-active="${selected}">
-          <button class="pick" data-person="${i}" aria-pressed="${selected}" title="Выбрать игрока · ${esc(s.name)}">
-            <span class="topline"><span>${esc(s.name)}</span>${done?icon('cup'):''}</span>
-            <b>${s.score}</b>
+        return `<div class="player${done?' won':''}" data-active="${selected}" style="--accent:var(--tone${i%5})">
+          <button class="pick" data-person="${i}" aria-pressed="${selected}" ${done?'disabled':''} title="${esc(s.name)} · ${done?'Зачёт':'До победы ' + (state.goal - s.score) + ' 🍊'}">
+            <span class="topline">${selected ? icon('mic') : ''}<span>${esc(s.name)}</span>${done?icon('cup'):''}</span>
+            <span class="scoreline"><b>${s.score}</b>${mandarin}${charts[i] || ''}</span>
           </button>
           <button class="adjust" data-adjust="${i}" title="Изменить счёт · ${esc(s.name)}"
-            aria-label="Изменить счёт · ${esc(s.name)}">±</button>
-          <i style="--accent:var(--tone${i%5});width:${Math.min(100,100*s.score/state.goal)}%"></i>
+            aria-label="Изменить счёт · ${esc(s.name)}">${icon('edit')}</button>
+          <i style="width:${Math.min(100,100*s.score/state.goal)}%"></i>
         </div>`;
       })
       .join('') ||
     '<span class="sub">Для начала укажите имена игроков</span><button class="primary" id="add">' +
       icon('players') +
       'Добавить игроков</button>';
-  $('goal').innerHTML = icon('flag') + '<span>Порог</span><b>' + state.goal + '</b>';
-  $('undo').disabled = !state.history.length || state.ended;
+  balancePlayers();
+  $('goal').innerHTML = '<span>Порог</span><b>' + currency(state.goal) + '</b>';
+  const last = state.history.at(-1);
+  const undo = $('undo');
+  undo.hidden = undo.disabled = !last || state.ended || (last.type === 'close' && !!state.current);
+  const action = last?.type === 'score' ? 'Вернуть счёт' : 'Открыть снова';
+  undo.querySelector('span').textContent = action;
+  undo.title = last ? action + ' · ' + last.text + ' (Ctrl/⌘+Z)' : action;
   $('results').hidden = !!state.current || !state.players.length;
   $('setup').disabled = $('goal').disabled = $('rulesMenu').disabled = state.ended;
   $('matrix').inert = $('players').inert = state.ended;
   $('counter').innerHTML = 'Сыграно <b>' + state.used.length + '</b> / ' + total;
   $('quick').hidden = !state.current;
   $('hint').hidden = !!state.current || !state.players.length || state.ended;
-  $('hint').textContent = state.finishedAt ? 'Все вопросы сыграны' : state.active === null
+  $('hint').textContent = state.finishedAt ? 'Все вопросы сыграны'
+    : state.players.every(p => p.score >= state.goal) ? 'Все участники достигли порога'
+    : state.active === null
     ? 'Выберите игрока по имени или клавишей 1–9'
     : 'Выберите номер или нажмите на кубик';
-  if (state.current) {
-    const value = BANK.levels[state.current.l].points;
-    $('correct').textContent = (state.current.id?'Верно':'Бонус') + ' +' + value;
-    $('half').textContent = 'Частично +' + Math.round(value / 2);
-    $('half').hidden = $('wrong').hidden = !state.current.id;
-    for (const action of ['correct','half','wrong']) $(action).disabled = state.active === null;
-    $('manual').textContent = state.active === null ? 'Выбрать игрока' : '± Вручную';
-  }
   $('mute').innerHTML = icon(state.muted ? 'muted' : 'volume');
   $('mute').title = state.muted ? 'Включить звук' : 'Выключить звук';
 }
+function fillQuestion(area, c) {
+  richText(area.firstElementChild, BANK.questions[c.id], BANK.math);
+  const media = BANK.images[c.id];
+  if (media) {
+    const img = new Image();
+    img.alt = media.alt;
+    img.onload = fit;
+    img.src = media.url;
+    area.append(img);
+  }
+}
+function lastQuestion() {
+  return state.history.findLast(a => a.type === 'close' && a.c.id)?.c;
+}
+$('review').onclick = () => {
+  const c = lastQuestion();
+  if (!c || state.current) return;
+  modal('Повтор · ' + ticketCode(BANK, c, c.pos),
+    '<div id="reviewCard"><h2></h2></div><div class="actions"><button id="backToBoard" class="primary">К табло</button></div>');
+  fillQuestion($('reviewCard'), c);
+  $('backToBoard').onclick = () => dialog.close();
+};
+
+function pauseGame() {
+  state.pausedAt ??= Date.now();
+  save();
+  tick();
+  modal('Перерыв', '<p>Время игры · ' + $('duration').textContent +
+    '</p><button class="primary" id="resumeGame">Продолжить игру</button>');
+  $('dismiss').hidden = true;
+  $('resumeGame').focus();
+  $('resumeGame').onclick = () => {
+    const elapsed = Date.now() - state.pausedAt;
+    state.startedAt += elapsed;
+    if (state.current?.until) state.current.until += elapsed;
+    delete state.pausedAt;
+    dialog.close();
+    render();
+  };
+}
+$('breakGame').onclick = pauseGame;
+
 function drawCard() {
   const c = state?.current;
   if (!c) return;
-  const lev = BANK.levels[c.l],
-    q = BANK.questions[c.id],
-    lucky = !q;
+  const lucky = !c.id, points = BANK.levels[c.l].points;
   $('card').setAttribute('style', color(c.l));
-  $('qid').textContent = '№ ' + (c.pos+1);
-  const g = state.groups[c.k * BANK.levels.length + c.l];
-  $('reference').textContent = lucky ? '' : ticketLabel(BANK,g,c.pos,state.game).split(' · ').slice(1).join(' · ');
-  $('cat').textContent = names[c.k];
-  $('price').textContent = lev.points + ' б.';
+  $('qid').textContent = '№ ' + ticketCode(BANK, c, c.pos);
+  $('cat').textContent = BANK.flat ? '' : names[c.k];
+  $('price').innerHTML = currency(points);
+  $('price').setAttribute('aria-label', 'Стоимость — ' + points);
   $('questionArea').innerHTML = lucky
     ? '<div class="lucky">' +
-      icon('star') +
+      mandarin +
       '</div><h1 style="--size:clamp(24px,3.5vw,58px)">Счастливый билет!</h1><div style="font-size:clamp(20px,2.7vw,50px);color:var(--lime)">+' +
-      lev.points +
-      ' б. без ответа</div><small class="sub">Вопрос останется на табло</small>'
+      currency(points) +
+      ' без ответа</div><small class="sub">Вопрос останется на табло</small>'
     : '<h1></h1>';
-  if (q) {
-    richText($('questionArea').firstElementChild, q);
-    const media = BANK.images[c.id];
-    if (media) {
-      const img = document.createElement('img');
-      img.alt = media.alt;
-      img.onload = fit;
-      img.src = media.url;
-      $('questionArea').append(img);
-    }
-  }
+  if (!lucky) fillQuestion($('questionArea'), c);
   $('timers').hidden = $('track').hidden = lucky;
   $('spacer').hidden = !lucky;
   $('closeCard').innerHTML = icon('check') + (lucky ? 'Закрыть билет' : 'Закрыть вопрос');
@@ -309,6 +387,7 @@ function fit() {
   const h = $('questionArea').querySelector('h1');
   if (!h) return;
   let size = Math.max(20, Math.floor(Math.min(innerWidth * 0.035, innerHeight * 0.063, 70)));
+  if (BANK.questions[c.id].length > 100) size = Math.floor(size * .94);
   const calc = () => h.style.setProperty('--size', size + 'px');
   calc();
   while (size > 20 && document.getElementById('root').scrollHeight > innerHeight + 1) {
@@ -318,7 +397,7 @@ function fit() {
 }
 function updateDuration() {
   if (!state) return;
-  const end = state.finishedAt ?? Date.now();
+  const end = state.finishedAt ?? state.pausedAt ?? Date.now();
   const seconds = Math.max(0, Math.floor((end - (state.startedAt ?? end)) / 1000));
   const parts = [Math.floor(seconds / 60) % 60, seconds % 60];
   if (seconds >= 3600) parts.unshift(Math.floor(seconds / 3600));
@@ -330,6 +409,8 @@ function render() {
   updateDuration();
   $('game').textContent = 'Игра ' + state.game;
   $('courses').disabled = !!state.current;
+  $('breakGame').hidden = !state.startedAt || !!state.finishedAt;
+  $('review').hidden = !!state.current || !state.used.length;
   $('card').hidden = !state.current;
   $('stage').hidden = !!state.current;
   drawScores();
@@ -343,9 +424,10 @@ function openSlot(slot) {
     setup();
     return;
   }
+  if (!state.muted && state.volume) sound('prepare');
   const [j, pos] = slot.split(':').map(Number),
     g = state.groups[j],
-    bonus = (g.bonus || []).filter(p => p === pos).length > state.bonuses.filter(s => s === slot).length,
+    bonus = Math.random() < levelChance(BANK, state, g.l),
     id = bonus ? null : g.ids[pos],
     ms = state.durations[g.l] * 1000;
   state.startedAt ??= Date.now();
@@ -371,50 +453,32 @@ $('matrix').onclick = (e) => {
   if (free.length) openSlot(pick(unseen.length ? unseen : free));
 };
 function selectPlayer(i) {
-  if (!state.players[i] || state.ended) return;
+  if (!state.players[i] || state.players[i].score >= state.goal || state.ended) return;
   state.active = state.active === i ? null : i;
   drawScores();
   save();
   fit();
 }
-function closeTicket(result = null) {
+$('quick').querySelectorAll('[data-sound]').forEach(button => {
+  button.onclick = () => sound(button.dataset.sound, button);
+});
+$('closeCard').onclick = () => {
   const c = state.current;
   if (!c || state.ended) return;
-  const i = state.active, person = state.players[i], value = BANK.levels[c.l].points;
-  if (result && !person) return note('Сначала выберите игрока');
-  const delta = {correct:value, half:Math.round(value/2), wrong:0}[result];
   const entry = {
-    type:'close', day:new Date().toDateString(), i, result, prev:person?.score,
+    type:'close', day:new Date().toDateString(), i:c.respondent ?? state.active,
     c:{...c, left:remaining(c), until:null},
     text: (c.id ? ticketCode(BANK,c,c.pos) : 'Бонус') + ' · ' + names[c.k],
   };
-  if (result) {
-    person.score += delta;
-    entry.text += ' · ' + person.name + ' +' + delta;
-    if (!state.muted && state.volume) sound(result === 'wrong' ? 'no' :
-      person.score >= state.goal && entry.prev < state.goal ? 'win' : 'yes', $(result));
-  } else if (!state.muted && state.volume) sound('close');
+  if (!state.muted && state.volume && !fanfare) sound('close');
   if (c.id) {
     state.used.push(c.slot);
-    lastClosed = c.slot;
   } else state.bonuses.push(c.slot);
   state.history.push(entry);
   state.current = null;
   if (state.used.length === total) state.finishedAt = Date.now();
   render();
-  if (result) note(person.name + ' · +' + delta + ' · ' + person.score + ' б.');
   if (state.finishedAt) summary();
-}
-$('closeCard').onclick = () => closeTicket();
-for (const action of ['correct','half','wrong']) $(action).onclick = () => closeTicket(action);
-$('manual').onclick = () => {
-  if (state.active !== null) return score(state.active);
-  modal('Кто отвечает?', state.players.map((person,i) =>
-    '<button class="course" data-select="'+i+'">'+esc(person.name)+'</button>').join(''));
-  dialog.querySelectorAll('[data-select]').forEach(b=>b.onclick=()=>{
-    dialog.close();
-    selectPlayer(Number(b.dataset.select));
-  });
 };
 
 function results() {
@@ -439,19 +503,29 @@ function exportCsv() {
 }
 function summary() {
   updateDuration();
-  const rows = results().map(p => `<div><strong>${esc(p.name)}</strong>
-    <span>Вопросов ${p.count}</span><b class="${p.pass?'passed':''}">${p.score} б. ${p.pass?'✓':''}</b></div>`).join('');
+  const charts = scoreCharts();
+  const standings = results().map((p,i) => ({...p, i})).sort((a,b) => b.score - a.score);
+  const passed = standings.filter(p => p.pass).length;
+  const rows = standings.map(p => `<div style="--accent:var(--tone${p.i%5})">
+    <strong>${p.pass ? icon('cup') + ' ' : ''}${esc(p.name)}</strong>${charts[p.i] || '<i></i>'}
+    <span>Вопросов ${p.count}</span><b class="${p.pass?'passed':''}">${currency(p.score)}</b></div>`).join('');
   const counts = names.map((name,k) => {
     const n = state.groups.filter(g=>g.k===k).reduce((a,g)=>a+g.ids.length,0);
     const played = state.used.filter(slot=>state.groups[slot.split(':')[0]].k===k).length;
     return '<div>'+esc(name)+'<b>'+played+' / '+n+'</b></div>';
   }).join('');
   modal(state.ended ? 'Игра завершена' : 'Итоги игры', `
-    <p>${$('duration').textContent} · Вопросов ${state.used.length} из ${total} · Порог ${state.goal} б.</p>
-    <div class="summary">${rows}</div>
+    <p class="totals"><strong>${icon('cup')} Зачёт получили ${passed} из ${standings.length}</strong>
+    ${$('duration').textContent} · Вопросов ${state.used.length} из ${total} · Порог ${currency(state.goal)}</p>
+    <div class="summary standings">${rows}</div>
     <details><summary>По темам</summary><div class="summary">${counts}</div></details>
     <div class="actions"><button id="csv">Скачать CSV</button>
     <button id="finish" class="primary">${state.ended ? 'Продолжить' : 'Завершить игру'}</button></div>`);
+  if ((state.ended || state.used.length === total) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    dialog.querySelectorAll('.standings > div').forEach((badge, i) =>
+      badge.animate([{transform:'scale(.96)',opacity:.2},{transform:'scale(1.015)'},{transform:'scale(1)',opacity:1}],
+        {duration:550,delay:Math.min(i,8)*70}));
+  }
   $('csv').onclick = exportCsv;
   $('finish').onclick = () => {
     if (state.ended) {
@@ -477,7 +551,7 @@ document.addEventListener('click',e => {
   if (!e.target.closest('#menu')) toggleMenu(false);
 });
 $('rulesMenu').onclick = () => $('goal').click();
-$('keys').onclick = () => modal('Клавиши', '<p>1–9　Выбрать игрока</p><p>Пробел　Пауза или пуск</p><p>Enter　Засчитать и закрыть</p><p>Esc　Закрыть без начисления</p><p>⌘ / Ctrl + Z　Отменить действие</p><p>F　Полный экран</p>');
+$('keys').onclick = () => modal('Клавиши', '<p id="keyHelp">Y / Н　Верно · звук</p><p>N / Т　Неверно · звук</p><p>1–9　Выбрать игрока</p><p>Пробел　Пауза или пуск</p><p>Enter　Изменить счёт отвечающего</p><p>Esc　Закрыть вопрос</p><p>⌘ / Ctrl + Z　Отменить действие</p><p>F　Полный экран</p><p>?　Удерживайте для подсказки</p>');
 
 function tick() {
   updateDuration();
@@ -486,19 +560,20 @@ function tick() {
   const ms = remaining(c),
     n = Math.ceil(ms / 1000),
     running = c.until !== null;
-  $('clock').textContent = n
-    ? Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0')
-    : 'Время вышло';
-  $('clockrow').classList.toggle('ending', n <= 10);
-  $('run').style.width = ms / ((c.duration ?? state.durations[c.l]) * 10) + '%';
-  const action = running && ms ? 'pause' : 'play';
-  if ($('pause').dataset.action !== action) {
-    $('pause').dataset.action = action;
-    $('pause').innerHTML = icon(action);
-    $('pause').title = action === 'pause' ? 'Пауза' : 'Запустить';
+  $('clock').textContent = clockText(n);
+  $('clockrow').className = 'flex clockrow ' + timerStage(n);
+  $('clockrow').classList.toggle('pulse', running && !state.pausedAt && n > 0 && n <= 5);
+  if (!n && running) {
+    c.left = 0;
+    c.until = null;
+    save();
+    if (!state.muted && state.volume) sound('timeout');
   }
+  $('run').style.width = ms / ((c.duration ?? state.durations[c.l]) * 10) + '%';
+  $('startTimer').hidden = c.until !== null;
+  $('restart').hidden = c.until === null;
 }
-$('pause').onclick = () => {
+function toggleTimer() {
   const c = state?.current;
   if (!c || !c.id) return;
   const n = remaining(c);
@@ -511,7 +586,8 @@ $('pause').onclick = () => {
   }
   tick();
   save();
-};
+}
+$('startTimer').onclick = toggleTimer;
 $('restart').onclick = () => {
   const c = state?.current;
   if (!c || !c.id) return;
@@ -524,6 +600,7 @@ setInterval(tick, 200);
 window.addEventListener('resize', fit);
 function modal(title, body) {
   if (dialog.open) dialog.close();
+  dialog.removeAttribute('style');
   dialog.innerHTML =
     '<div class="flex"><h2>' +
     esc(title) +
@@ -543,25 +620,23 @@ function readPlayers(field) {
     ? people
     : null;
 }
-function playedToday() {
-  const date = new Date().toDateString();
-  if (state.day !== date) return [];
-  return state.played || [];
-}
 function rememberPlayed() {
-  const played = state.history.filter(a => a.type === 'close' && a.c.id && a.day === new Date().toDateString()).map(a=>a.c.id);
-  state.played = [...new Set([...playedToday(), ...played])];
-  state.day = new Date().toDateString();
+  const today = new Date().toDateString();
+  const played = new Set(state.day === today ? state.played : []);
+  for (const a of state.history)
+    if (a.type === 'close' && a.c.id && a.day === today) played.add(a.c.id);
+  state.played = [...played];
+  state.day = today;
 }
-function confirmReset(people, goal, auto, fromSetup = false) {
+function confirmReset(people, fromSetup = false) {
   modal(
     'Начать новую игру?',
-    '<p>Билеты перемешаются, счёт, время игры и история обнулятся. На телефоне выберите «Игра ' + (state.game + 1) + '».</p>' +
+    '<p>Билеты перемешаются, счёт, время игры и история обнулятся. Без синхронизации выберите на телефоне «Игра ' + (state.game + 1) + '».</p>' +
       '<p>Участники — <b>' +
       esc(people.join(', ')) +
       '</b>. Порог — ' +
-      goal +
-      ' баллов.</p>' +
+      currency(state.goal) +
+      '</p>' +
       (fromSetup
         ? ''
         : '<label><input type="checkbox" id="changeGroup"> Сменить участников</label>' +
@@ -583,11 +658,12 @@ function confirmReset(people, goal, auto, fromSetup = false) {
       $('resetError').textContent = 'Укажите разные имена до 42 символов.';
       return;
     }
+    stopCelebration();
     rememberPlayed();
     state = {
-      ...fresh(names, goal, auto, state.game + 1),
+      ...fresh(names, state.goal, state.auto, state.game + 1),
       day:state.day, played:state.played,
-      previous: $('priority').checked ? playedToday() : [],
+      previous: $('priority').checked ? state.played : [],
       muted: state.muted,
       durations: state.durations,
       volume: state.volume,
@@ -600,11 +676,7 @@ function confirmReset(people, goal, auto, fromSetup = false) {
 }
 $('newGame').onclick = () =>
   state.players.length
-    ? confirmReset(
-        state.players.map((p) => p.name),
-        state.goal,
-        state.auto,
-      )
+    ? confirmReset(state.players.map(p => p.name))
     : setup();
 function setup() {
   const old = state.players,
@@ -617,18 +689,16 @@ function setup() {
       esc(values) +
       '</textarea></label>' +
       '<p>Порог — ' +
-      state.goal +
-      ' б.</p>' +
-      '<div id="err"  class="warn"></div><div class="actions">' +
+      currency(state.goal) +
+      '</p>' +
+      '<div id="err" class="warn"></div><div class="actions">' +
       (initial ? '' : '<button id="reset">Новая игра</button>') +
       '<button class="primary" id="apply">' +
       (initial ? 'Начать' : 'Сохранить') +
       '</button></div>',
   );
   function apply(reset) {
-    const people = readPlayers($('names')),
-      goal = state.goal,
-      auto = state.auto;
+    const people = readPlayers($('names'));
     if (!people) {
       $('err').textContent = 'Укажите разные имена до 42 символов.';
       return;
@@ -638,10 +708,8 @@ function setup() {
         'Чтобы убрать участника, начните новую игру. Остальные баллы и билеты тоже сбросятся.';
       return;
     }
-    if (reset && !initial) return confirmReset(people, goal, auto, true);
+    if (reset && !initial) return confirmReset(people, true);
     state.players = people.map((name, i) => ({ name, score: old[i]?.score || 0 }));
-    state.goal = goal;
-    state.auto = auto;
     dialog.close();
     render();
   }
@@ -661,8 +729,8 @@ $('goal').onclick = () => {
     .map(
       (l, i) =>
         '<label>' +
-        l.points +
-        ' б.<input type="number" required min="1" max="3600" data-time="' +
+        currency(l.points) +
+        '<input type="number" required min="1" max="3600" data-time="' +
         i +
         '" value="' +
         state.durations[i] +
@@ -671,7 +739,7 @@ $('goal').onclick = () => {
     .join('');
   modal(
     'Настройки',
-    '<form id="rules"><label>Проходной балл<input id="target" type="number" required min="1" max="999999999" value="' +
+    '<form id="rules"><label>Порог ' + mandarin + '<input id="target" type="number" required min="1" max="999999999" value="' +
       state.goal +
       '"></label>' +
       '<fieldset><legend>Время на ответ, с</legend><div class="times">' +
@@ -710,48 +778,85 @@ $('goal').onclick = () => {
   $('rules').onsubmit = (e) => {
     e.preventDefault();
     if (!$('rules').reportValidity()) return;
+    if (state.goal !== +$('target').value) stopCelebration();
     state.goal = +$('target').value;
     state.auto = $('auto').checked;
     state.durations = times.map((t) => +t.value);
     state.volume = +volume.value;
+    if (state.volume && !state.muted) sound('prepare');
     snowEnabled = $('snowSwitch').checked;
     dialog.close();
     updateAppearance();
     render();
   };
 };
+function animateScore(i, prev, next) {
+  const card = document.querySelector(`[data-person="${i}"]`);
+  const amount = card.querySelector('b');
+  document.getElementById('delta' + i)?.remove();
+  const badge = document.createElement('div');
+  badge.id = 'delta' + i;
+  const rect = card.getBoundingClientRect();
+  badge.className = 'scoreChange ' + (next > prev ? 'yes' : 'no');
+  badge.innerHTML = currency((next > prev ? '+' : '−') + Math.abs(next - prev));
+  badge.style.left = rect.left + rect.width / 2 + 'px';
+  badge.style.top = Math.max(44, rect.top) + 'px';
+  badge.setAttribute('role','status');
+  document.body.append(badge);
+  setTimeout(() => badge.remove(), 1100);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const chart = card.querySelector('.trend');
+  if (chart) {
+    const count = chart.viewBox.baseVal.width;
+    chart.animate([{clipPath:'inset(-2px ' + (100/count) + '% -2px -2px)'}, {clipPath:'inset(-2px)'}], 420);
+  }
+  const start = performance.now();
+  function frame(now) {
+    if (!card.isConnected) return;
+    const t = Math.min(1, Math.max(0, (now - start) / 420));
+    amount.textContent = Math.round(next + (prev - next) * (1 - t) ** 3);
+    if (t < 1) requestAnimationFrame(frame);
+  }
+  frame(start);
+}
+function placeScoreMenu() {
+  if (!dialog.open || !$('pointsForm')) return;
+  const anchor = document.querySelector(`[data-adjust="${$('pointsForm').dataset.player}"]`);
+  const rect = anchor.closest('.player').getBoundingClientRect();
+  const left = rect.left + rect.width / 2 - dialog.offsetWidth / 2;
+  const question = $('questionArea').lastElementChild;
+  const belowText = state.current && question ? question.getBoundingClientRect().bottom + 6 : 8;
+  const top = Math.max(belowText, rect.top - dialog.offsetHeight - 8);
+  dialog.style.left = Math.max(8, Math.min(left, innerWidth - dialog.offsetWidth - 8)) + 'px';
+  dialog.style.top = Math.max(8, Math.min(top, innerHeight - dialog.offsetHeight - 8)) + 'px';
+}
+window.addEventListener('resize', placeScoreMenu);
+dialog.addEventListener('click', e => {
+  if (e.target !== dialog || !$('pointsForm')) return;
+  const r = dialog.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+});
 function score(i) {
-  let person = state.players[i],
-    levels = BANK.levels.map((l) => l.points),
-    base = state.current ? BANK.levels[state.current.l].points : levels[0];
-  const buttons = (sign) =>
-    levels
-      .map(
-        (n) =>
-          '<button class="' +
-          (sign === 1 ? 'yes' : 'no') +
-          '" data-delta="' +
-          sign * n +
-          '">' +
-          (sign === 1 ? '+' : '−') +
-          n +
-          '</button>',
-      )
-      .join('');
-  modal(
-    person.name,
-    '<p>Сейчас ' +
-      person.score +
-      ' из ' +
-      state.goal +
-      ' баллов. Быстрые кнопки меняют счёт сразу.</p><div class="scorer">' +
-      buttons(1) +
-      buttons(-1) +
-      '</div><form id="pointsForm"><label>Своя поправка со знаком, например 50 или −25<input id="custom" type="number" step="1" required value="' +
-      base +
-      '"></label><div class="actions"><span class="grow" id="next"></span><button type="submit" class="primary">Применить</button></div></form>',
-  );
+  const person = state.players[i];
+  const base = BANK.levels[state.current?.l ?? 0].points;
+  const won = person.score >= state.goal;
+  const half = Math.round(base / 2);
+  const choices = won ? [-base] : [base, -base];
+  if (!won && state.current?.id && half < base) choices.unshift(half);
+  const buttons = choices.map(d =>
+    `<button class="${d > 0 ? 'yes' : 'no'}${d === (won ? -base : base) ? ' price' : ''}"
+       data-delta="${d}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`).join('');
+  modal(person.name,
+    `<div class="scorer">${buttons}</div>
+     <button id="otherScore">Другой счёт…</button>
+     <form id="pointsForm" data-player="${i}" hidden>
+       <input id="custom" aria-label="Поправка со знаком" type="number" step="1" required
+         value="${won ? -base : base}" ${won ? 'max="-1"' : ''}>
+       <button type="submit" class="primary">Применить</button>
+     </form>`);
+  dialog.querySelector('h2').insertAdjacentHTML('afterend', '<span id="next"></span>');
   function change(d) {
+    if (won && d >= 0) return;
     if (!Number.isSafeInteger(d) || !Number.isSafeInteger(person.score + d)) return;
     let prev = person.score,
       next = Math.max(0, prev + d);
@@ -762,6 +867,7 @@ function score(i) {
     }
     state.history.push({
       type: 'score',
+      wasActive: state.active === i,
       i,
       prev,
       text:
@@ -775,14 +881,31 @@ function score(i) {
     person.score = next;
     drawScores();
     fit();
+    animateScore(i, prev, next);
     save();
-    if (prev < state.goal && next >= state.goal) note(person.name + ' набирает ' + next + ' баллов!');
+    if (prev < state.goal && next >= state.goal) celebrate(i);
+    if (next < state.goal && winner === i) stopCelebration();
   }
-  dialog.querySelectorAll('[data-delta]').forEach((b) => (b.onclick = () => change(+b.dataset.delta)));
-  $('custom').oninput = () =>
-    ($('next').textContent = 'Итого ' + Math.max(0, person.score + Number($('custom').value)));
-  $('custom').oninput();
-  $('custom').select();
+  const preview = d => {
+    $('next').innerHTML = currency(person.score + ' → ' + Math.max(0, person.score + d));
+  };
+  const input = $('custom');
+  input.oninput = () => preview(Number(input.value));
+  for (const b of dialog.querySelectorAll('[data-delta]')) {
+    b.onclick = () => change(+b.dataset.delta);
+    b.onmouseenter = b.onfocus = () => preview(+b.dataset.delta);
+    b.onmouseleave = b.onblur = input.oninput;
+  }
+  input.oninput();
+  placeScoreMenu();
+  $('otherScore').onclick = () => {
+    $('otherScore').hidden = true;
+    $('pointsForm').hidden = false;
+    placeScoreMenu();
+    input.focus();
+    input.select();
+  };
+  dialog.querySelector('.price').focus({preventScroll:true});
   $('pointsForm').onsubmit = (e) => {
     e.preventDefault();
     change(Number($('custom').value));
@@ -806,10 +929,19 @@ function undo() {
   if (a.type === 'close') {
     state.finishedAt = null;
     state.current = a.c;
+    // Saved games from earlier versions could award points on close.
     if (a.result) state.players[a.i].score = a.prev;
     if (!a.c.id) state.bonuses.pop();
     state.used = state.used.filter((s) => s !== a.c.slot);
-  } else state.players[a.i].score = a.prev;
+  } else {
+    const player = state.players[a.i];
+    if (player.score >= state.goal && a.prev < state.goal) {
+      if (winner === a.i) stopCelebration();
+      if (a.wasActive && state.active === null) state.active = a.i;
+      if (state.current?.respondent === a.i) delete state.current.respondent;
+    }
+    player.score = a.prev;
+  }
   state.history.pop();
   render();
   note('Отменено · ' + a.text);
@@ -825,7 +957,7 @@ $('log').onclick = () => {
         .map((a) => '<div>' + esc(a.text) + '</div>')
         .join('') || 'Здесь появятся изменения счёта и закрытые билеты.') +
       '</div><div class="actions"><button id="undoLog" ' +
-      (state.history.length ? '' : 'disabled') +
+      ($('undo').disabled ? 'disabled' : '') +
       '>Отменить последнее</button></div>',
   );
   $('undoLog').onclick = () => {
@@ -847,14 +979,73 @@ document.addEventListener('fullscreenchange', () => {
 });
 $('mute').onclick = () => {
   state.muted = !state.muted;
+  if (!state.muted && state.volume) sound('prepare');
   if (state.muted && ac) {
+    fanfare = null;
     ac.close();
     ac = null;
   }
   drawScores();
   save();
 };
+let winner = null, celebrationTimer, fanfare;
+function stopCelebration() {
+  clearTimeout(celebrationTimer);
+  winner = null;
+  fanfare?.disconnect();
+  fanfare = null;
+  $('victory').hidden = true;
+  $('confetti').replaceChildren();
+}
+function celebrate(i) {
+  stopCelebration();
+  winner = i;
+  const player = state.players[i];
+  $('winner').innerHTML = esc(player.name) + ' · ' + currency(player.score) + ' · Зачёт!';
+  $('victory').hidden = false;
+  if (!state.muted && state.volume) sound('win');
+  celebrationTimer = setTimeout(stopCelebration, 6200);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const colors = ['#ff972e', '#ffce45', '#33cc9b', '#7caaff', '#ff648e', '#ae85ff'];
+  for (let n = 0; n < 108; n++) {
+    const piece = document.createElement('i');
+    const side = n % 2, direction = side ? -1 : 1;
+    piece.style.left = side ? '100%' : '0';
+    if (festive && n % 5 === 0) {
+      piece.className = n % 4 < 2 ? 'star' : 'flake';
+      if (piece.className === 'flake') piece.innerHTML = icon('snow');
+    } else piece.style.background = pick(colors);
+    $('confetti').append(piece);
+    const range = direction * (12 + Math.random() * 65);
+    const rise = 50 + Math.random() * 48;
+    const spin = direction * (460 + Math.random() * 720);
+    // Ballistic arc with a flutter as each paper strip tumbles.
+    const frames = Array.from({length: 25}, (_, k) => {
+      const t = k / 24;
+      const x = range * (1 - (1 - t) ** 2) + 2 * Math.sin(13 * t);
+      const y = 42 * t * t - 4 * rise * t * (1 - t);
+      return {
+        transform: `translate(${x}vw,${y}vh) rotate(${spin*t}deg) rotateX(${spin*1.6*t}deg)`,
+        opacity: Math.min(1, (1 - t) * 6),
+      };
+    });
+    piece.animate(frames, {duration: 2700 + Math.random()*1600, delay: Math.random()*850, fill:'both'});
+  }
+}
+function lightGarland() {
+  if (!festive || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const wire = document.querySelector('.garland');
+  wire.animate([{opacity:.38}, {opacity:1, offset:.15}, {opacity:1, offset:.85}, {opacity:.38}], 1350);
+  wire.querySelector('svg').animate(['100% 0', '0% 0'].map(maskPosition => ({
+    maskPosition,
+    maskImage: 'linear-gradient(90deg,#0005 34%,#000 50%,#0005 66%)',
+    maskSize: '250% 100%',
+    filter: 'brightness(1.4) drop-shadow(0 0 4px #ffdc78)',
+  })), 1350);
+}
 function sound(type, button, volume = state.volume) {
+  if (type === 'yes' && state.current && !dialog.open) lightGarland();
   if (!volume) {
     note('Громкость установлена на ноль');
     return;
@@ -876,6 +1067,7 @@ function sound(type, button, volume = state.volume) {
       master.connect(ac.destination);
     }
     ac.resume();
+    if (type === 'prepare') return;
     const output = ac.createGain();
     output.gain.value = (volume / 100) * 2.7;
     output.connect(master);
@@ -889,11 +1081,19 @@ function sound(type, button, volume = state.volume) {
       if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(vol, t + 0.018);
+      if (type === 'win' && len > .4) {
+        g.gain.exponentialRampToValueAtTime(vol * .52, t + len * .65);
+      }
       g.gain.exponentialRampToValueAtTime(0.0001, t + len);
       o.connect(g);
       g.connect(output);
       o.start(t);
       o.stop(t + len + 0.01);
+    }
+    if (type === 'timeout') {
+      tone(880, 0, .18, .09);
+      tone(660, .14, .36, .1);
+      return;
     }
     if (type === 'close') {
       tone(660, 0, 0.10, 0.085);
@@ -916,29 +1116,52 @@ function sound(type, button, volume = state.volume) {
         tone(f * 0.5, start, len, 0.21, 'triangle', f * 0.43);
       }
     }
-    if (type === 'win')
-      [
-        [392, 0, 0.21],
-        [392, 0.15, 0.21],
-        [523, 0.3, 0.4],
-        [659, 0.54, 0.42],
-        [784, 0.78, 0.29],
-        [1046.5, 0.98, 1.75],
-        [784, 0.98, 1.7],
-        [659, 0.98, 1.55],
-        [523, 0.98, 1.7],
-      ].forEach(([f, s, d]) => {
-        tone(f, s, d, 0.13, 'triangle');
-        tone(f / 2, s, d, 0.067);
-        tone(f * 2, s, d * 0.75, 0.024);
-      });
+    if (type === 'win') {
+      if (!button) {
+        fanfare?.disconnect();
+        fanfare = output;
+      }
+      // A brass call, a rising answer and a sustained C-major cadence.
+      const pitch = midi => 440 * 2 ** ((midi - 69) / 12);
+      for (const [beat, length, ...chord] of [
+        [0, .65, 55, 67], [.75, .25, 67], [1, .7, 60, 72], [1.75, .25, 72],
+        [2, 1.7, 48, 60, 67, 76], [4, .65, 53, 65, 69, 77], [4.75, .25, 76],
+        [5, 1, 55, 62, 71, 74], [6, .5, 67], [6.5, .5, 71], [7, .5, 74],
+        [7.5, .5, 77], [8, 1.6, 48, 60, 67, 76, 79], [10, 1.7, 43, 59, 67, 74],
+        [12, 5, 36, 48, 60, 64, 67, 72, 76, 84],
+      ]) {
+        const t = beat * .32;
+        for (const midi of chord) {
+          const f = pitch(midi), gain = .13 / Math.sqrt(chord.length);
+          tone(f, t, length * .32 + .36, gain, 'triangle');
+          tone(f * 2.003, t, length * .22 + .24, gain * .36);
+          tone(f * 3, t, .19, gain * .19);
+        }
+        if (beat % 2 === 0) tone(115, t, .45, .15, 'sine', 48);
+      }
+    }
+    if (!button) return;
     button.classList.add('playing');
-    setTimeout(() => button.classList.remove('playing'), type === 'win' ? 2400 : 720);
+    setTimeout(() => button.classList.remove('playing'), type === 'win' ? 6000 : 720);
   } catch {
     note('Звук недоступен в этом браузере');
   }
 }
+let heldHelp;
+function releaseHelp() {
+  if (heldHelp && $('keyHelp')) dialog.close();
+  heldHelp = null;
+}
+window.addEventListener('blur', releaseHelp);
+document.addEventListener('keyup', e => { if (heldHelp === e.code) releaseHelp(); });
 document.addEventListener('keydown', (e) => {
+  if ((e.key === '?' || (e.shiftKey && e.code === 'Slash')) && state && !dialog.open && !e.repeat) {
+    e.preventDefault();
+    toggleMenu(false);
+    $('keys').click();
+    heldHelp = e.code;
+    return;
+  }
   if (!state || dialog.open || e.repeat || e.altKey || e.target.matches?.('input,textarea,select')) return;
   if (e.metaKey || e.ctrlKey) {
     if (e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); $('undo').click(); }
@@ -948,10 +1171,17 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') return $('fs').click();
   if (/^[1-9]$/.test(e.key)) { selectPlayer(Number(e.key)-1); return; }
   if (!state.current) return;
-  if (e.code === 'Space' && state.current.id) { e.preventDefault(); $('pause').click(); }
+  if (e.code === 'KeyY' || e.code === 'KeyN') {
+    e.preventDefault();
+    sound(e.code === 'KeyY' ? 'yes' : 'no');
+    return;
+  }
+  if (e.code === 'Space' && state.current.id) { e.preventDefault(); toggleTimer(); }
   if (e.key === 'Escape') { e.preventDefault(); $('closeCard').click(); }
   if (e.key === 'Enter' && !(e.target.closest?.('button') && e.target.matches(':focus-visible'))) {
-    e.preventDefault(); (state.active === null ? $('manual') : $('correct')).click();
+    e.preventDefault();
+    if (state.active !== null) score(state.active);
+    else note('Нажмите на карандаш рядом с именем игрока');
   }
 });
 if (BANKS.length > 1) chooseCourse();
